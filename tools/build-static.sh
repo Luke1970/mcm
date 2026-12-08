@@ -18,7 +18,7 @@ NCURSES=ncurses-6.5
 NCURSES_SHA256=136d91bc269a9a5785e5f9e980bc76ab57428f604ce3e5a5a90cebc767971cc6
 
 apk add -q --no-cache build-base linux-headers openssl-dev openssl-libs-static \
-	curl tar ncurses-terminfo ncurses >/dev/null
+	curl tar ncurses-terminfo ncurses tzdata >/dev/null
 
 # ncurses, wide characters, static
 cd /tmp
