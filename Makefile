@@ -85,7 +85,7 @@ endif
 # protection (x86), checked string and memory functions (FORTIFY), a
 # position-independent executable (ASLR) and read-only relocations (full
 # RELRO). Only the flags the compiler accepts are used; HARDEN=0: none.
-cc_flag = $(shell echo 'int main(void){return 0;}' | $(CC) $(1) -x c - -o /dev/null >/dev/null 2>&1 && echo "$(1)")
+cc_flag = $(shell echo 'int main(void){return 0;}' | $(CC) -Werror $(1) -x c - -o /dev/null >/dev/null 2>&1 && echo "$(1)")
 RELRO := -Wl,-z,relro,-z,now
 ifneq ($(HARDEN),0)
 HARDEN_CFLAGS  := $(call cc_flag,-fstack-protector-strong) $(call cc_flag,-fstack-clash-protection) \
