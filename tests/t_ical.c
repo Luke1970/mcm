@@ -212,6 +212,56 @@ static void t_junk(void)
 	free(m);
 }
 
+/* An invitation in words (the mail view) */
+static void t_describe(void)
+{
+	const char *inv = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n"
+		"DTSTART;TZID=America/New_York:20261215T090000\r\nDTEND;TZID=America/New_York:20261215T100000\r\n"
+		"RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;COUNT=6\r\n"
+		"SUMMARY:Planning\\, Q1\r\nLOCATION:Room 4\r\n"
+		"ORGANIZER;CN=Anna de Vries:mailto:anna@example.com\r\n"
+		"ATTENDEE;CN=\"Bob\";PARTSTAT=ACCEPTED:mailto:bob@example.com\r\n"
+		"ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:carol@example.com\r\n"
+		"DESCRIPTION:Agenda:\\n1. budget\\n2. hiring\r\n"
+		"BEGIN:VALARM\r\nDESCRIPTION:not this\r\nEND:VALARM\r\n"
+		"END:VEVENT\r\nEND:VCALENDAR\r\n";
+	char *d = ical_describe(inv, strlen(inv));
+	CHECK(d != NULL);
+	if (!d) return;
+	CHECK_HAS(d, "---------- Invitation ----------\n");
+	CHECK_HAS(d, "What       Planning, Q1\n");
+	CHECK_HAS(d, "When       Tue 15 Dec 2026 15:00-16:00\n");      /* Amsterdam time */
+	CHECK_HAS(d, "Repeats    every 2 weeks on Tue, Thu, 6 times\n");
+	CHECK_HAS(d, "Where      Room 4\n");
+	CHECK_HAS(d, "Organizer  Anna de Vries <anna@example.com>\n");
+	CHECK_HAS(d, "Attendees  Bob <bob@example.com> (accepted)\n           carol@example.com (no answer yet)\n");
+	CHECK_HAS(d, "Details    Agenda:\n           1. budget\n           2. hiring\n");
+	CHECK_NOT_HAS(d, "not this");
+	free(d);
+	/* TZ is back to the local zone */
+	CHECK_STR(lt(at(2026, 7, 1)), "2026-07-01 00:00");
+
+	const char *cancel = CAL("METHOD:CANCEL\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261224\r\n"
+	                         "DTEND;VALUE=DATE:20261227\r\nSUMMARY:Holiday\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n");
+	d = ical_describe(cancel, strlen(cancel));
+	CHECK(d != NULL);
+	if (d) {
+		CHECK_HAS(d, "---------- Cancelled ----------");
+		CHECK_HAS(d, "When       Thu 24 Dec 2026 - Sat 26 Dec 2026 (all day)  CANCELLED\n");
+	}
+	free(d);
+
+	CHECK(ical_describe("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", 30) == NULL);
+	CHECK(ical_describe("", 0) == NULL);
+
+	time_t t;
+	const char *two = CAL("BEGIN:VEVENT\r\nDTSTART:20270105T120000Z\r\nEND:VEVENT\r\n"
+	                      "BEGIN:VEVENT\r\nDTSTART:20261231T230000Z\r\nEND:VEVENT\r\n");
+	CHECK_INT(ical_first_start(two, strlen(two), &t), 0);
+	CHECK_STR(lt(t), "2027-01-01 00:00");
+	CHECK_INT(ical_first_start("x", 1, &t), -1);
+}
+
 void run_ical(void)
 {
 	setenv("TZ", "Europe/Amsterdam", 1);
@@ -221,6 +271,7 @@ void run_ical(void)
 	RUN(t_rules);
 	RUN(t_zones);
 	RUN(t_junk);
+	RUN(t_describe);
 }
 #else
 void run_ical(void) {}

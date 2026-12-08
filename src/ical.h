@@ -33,6 +33,14 @@ int  ical_expand(const char *text, size_t len, time_t from, time_t to, int cal, 
 void cal_list_sort(cal_list *l);
 void cal_list_free(cal_list *l);
 
+/* The events of text in words, for the mail view: what, when, repeats,
+ * where, organizer, attendees and details of the first few, headed by
+ * what METHOD says (invitation, cancelled, reply). malloc'd; NULL when
+ * the text has no events. */
+char *ical_describe(const char *text, size_t len);
+/* The earliest DTSTART of the events in text. 0, or -1 if there is none. */
+int   ical_first_start(const char *text, size_t len, time_t *start);
+
 /* "20261208T093000Z" (UTC) for CalDAV time ranges. */
 void ical_utc_stamp(char *out, size_t n, time_t t);
 

@@ -109,6 +109,16 @@ void mime_att_line(buf_t *out, const char *name, const char *type, size_t size, 
 /* text/markdown or text/x-markdown */
 int   mime_is_markdown(const char *type);
 
+/* Calendar invitations: is a part of this type and file name iCalendar
+ * (text/calendar, application/ics, a .ics file)? */
+int   mime_is_calendar(const char *type, const char *name);
+#define MIME_CAL_MAX (1024 * 1024)   /* larger ones are only listed */
+/* Append the events of an (encoded) iCalendar part in words, once per
+ * message (mime_cal_reset when a message is rendered); nothing when the
+ * calendar module is not built in. */
+void  mime_cal_text(buf_t *out, const char *data, size_t len, const char *cte, const char *charset);
+void  mime_cal_reset(void);
+
 /* Undo format=flowed (RFC 3676): join soft-broken lines (ending in a space)
  * into paragraphs, remove space-stuffing; with delsp the joining space is
  * dropped too. Quoted lines come out as ">> text". malloc'd, NUL-terminated. */

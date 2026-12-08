@@ -18,6 +18,8 @@ static void att_filename(buf_t *b, const char *name, char *ext, size_t extn);
 static void att_free(att_t *a, int n);
 static int att_list(att_t **out);
 static int att_write(att_t *a, const char *dir, buf_t *path);
+static int att_load(att_t *a);
+static int att_do(att_t *a, int c);
 
 /* ------------------------------------------------------------------ */
 /* Attachments (T)                                                      */
@@ -63,6 +65,13 @@ void att_cleanup(void)
 	}
 	closedir(d);
 }
+
+/* The desktop's program for a file or link */
+#ifdef __APPLE__
+#define OPENER "open"
+#else
+#define OPENER "xdg-open"
+#endif
 
 /* Program files are never opened from mail (they could run): only Save. */
 static int att_runnable(const char *name)
@@ -176,7 +185,8 @@ static int att_list(att_t **out)
 
 /* Write attachment a (fetched and decoded first, on IMAP) to a new file
  * in dir; path gets its name. 0 = done. */
-static int att_write(att_t *a, const char *dir, buf_t *path)
+/* Fetch and decode attachment a (IMAP), unless it is here already. */
+static int att_load(att_t *a)
 {
 	if (a->part && !a->data) {
 		now_status("Loading %s ...", a->name);
@@ -189,6 +199,12 @@ static int att_write(att_t *a, const char *dir, buf_t *path)
 		a->data = mime_decode_cte(enc.d ? enc.d : "", enc.len, a->part->cte, &a->len);
 		buf_free(&enc);
 	}
+	return 0;
+}
+
+static int att_write(att_t *a, const char *dir, buf_t *path)
+{
+	if (att_load(a) != 0) return -1;
 	char ext[32];
 	buf_printf(path, "%s/", dir);
 	att_filename(path, a->name, ext, sizeof ext);
@@ -247,6 +263,10 @@ int graphical(void)
 {
 #ifdef _WIN32
 	return 1;
+#elif defined(__APPLE__)
+	/* the Mac's own desktop, unless logged in over ssh */
+	const char *s1 = getenv("SSH_CONNECTION"), *s2 = getenv("SSH_TTY");
+	return !(s1 && *s1) && !(s2 && *s2);
 #else
 	const char *x = getenv("DISPLAY"), *w = getenv("WAYLAND_DISPLAY");
 	return (x && *x) || (w && *w);
@@ -362,7 +382,7 @@ int open_with_viewer(const char *path)
 	return (INT_PTR)h > 32 ? 0 : -1;
 #else
 	if (!graphical()) {
-		int rc = ui_run_program("xdg-open", path, "");
+		int rc = ui_run_program(OPENER, path, "");
 		clearok(curscr, TRUE);
 		return rc == 0 ? 0 : -1;
 	}
@@ -379,7 +399,7 @@ int open_with_viewer(const char *path)
 				dup2(fd, 1);
 				dup2(fd, 2);
 			}
-			execlp("xdg-open", "xdg-open", path, (char *)NULL);
+			execlp(OPENER, OPENER, path, (char *)NULL);
 			_exit(127);
 		}
 		_exit(0);
@@ -396,8 +416,28 @@ static int att_open_or_save(att_t *a, const char *item)
 {
 	const char *lines[] = {item};
 	static const ui_menuitem btn[] = {{"Open", 0, 'o'}, {"Save", 0, 's'}, {"Cancel", 0, 'c'}};
+#if MCM_CALENDAR
+	/* an invitation or .ics file: also shown in the calendar, with yours */
+	static const ui_menuitem cbtn[] = {{"Calendar", 2, 'l'}, {"Open", 0, 'o'}, {"Save", 0, 's'}, {"Cancel", 0, 'c'}};
+	if (mime_is_calendar(a->type, a->name)) {
+		int c = ui_choice_dialog("Attachment", lines, 1, cbtn, 4, 0, 0, draw_bg);
+		if (c == 0) {
+			if (att_load(a) == 0) cal_show_ics(a->data, a->len, a->name);
+			return 0;
+		}
+		if (c != 1 && c != 2) return 1;
+		c--;
+		return att_do(a, c);
+	}
+#endif
 	int c = ui_choice_dialog("Attachment", lines, 1, btn, 3, 0, 0, draw_bg);
 	if (c != 0 && c != 1) return 1;
+	return att_do(a, c);
+}
+
+/* Open (c == 0) or save attachment a. */
+static int att_do(att_t *a, int c)
+{
 	char dir[1024];
 	buf_t path = {0};
 	if (c == 0) {                                    /* Open */

@@ -13,10 +13,14 @@
 #define MCM_CAL_H
 
 #include "buildopt.h"
+#include <stddef.h>
 
 #if MCM_CALENDAR
 /* Show the calendar until Esc, q or F2 (sets up a calendar when there is none). */
 void cal_open(void);
+/* The calendar with the events of an iCalendar text (an invitation, an
+ * .ics attachment) added to yours, at the first of them, until Esc. */
+void cal_show_ics(const char *data, size_t len, const char *name);
 #endif
 
 #endif

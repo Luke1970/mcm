@@ -2,6 +2,10 @@
 #include "mime.h"
 #include "textconv.h"
 #include "util.h"
+#include "buildopt.h"
+#if MCM_CALENDAR
+#include "ical.h"
+#endif
 
 #include <ctype.h>
 #include <errno.h>
@@ -578,6 +582,64 @@ static char *part_type(span_t s)
 
 static void render_part(buf_t *out, const char *p, size_t len, int depth);
 
+/* ------------------------------------------------------------------ */
+/* Calendar invitations (.ics)                                         */
+
+int mime_is_calendar(const char *type, const char *name)
+{
+	if (!strcasecmp(type, "text/calendar") || !strcasecmp(type, "application/ics") ||
+	    !strcasecmp(type, "text/x-vcalendar"))
+		return 1;
+	size_t n = name ? strlen(name) : 0;
+	return n > 4 && !strcasecmp(name + n - 4, ".ics") &&
+	       (!strcasecmp(type, "application/octet-stream") || !strncasecmp(type, "text/", 5));
+}
+
+/* What was shown already (a message often has the same invitation twice:
+ * in the multipart/alternative and as invite.ics) */
+#if MCM_CALENDAR
+static unsigned long cal_seen[8];
+static int ncal_seen;
+
+void mime_cal_reset(void) { ncal_seen = 0; }
+#else
+void mime_cal_reset(void) {}
+#endif
+
+/* A text/calendar alternative (Outlook, Google: the invitation next to
+ * the plain and HTML text): shown and listed besides the chosen part. */
+static int alt_calendar(span_t s)
+{
+	char *t = part_type(s);
+	int r = !strcmp(t, "text/calendar");
+	free(t);
+	return r;
+}
+
+void mime_cal_text(buf_t *out, const char *data, size_t len, const char *cte, const char *charset)
+{
+#if MCM_CALENDAR
+	if (len > MIME_CAL_MAX) return;
+	size_t dn;
+	char *t = mime_decode_text(data, len, cte, charset, &dn);
+	char *d = ical_describe(t, dn);
+	free(t);
+	if (!d) return;
+	unsigned long h = 5381;
+	for (const char *c = d; *c; c++) h = h * 33 + (unsigned char)*c;
+	for (int i = 0; i < ncal_seen; i++)
+		if (cal_seen[i] == h) { free(d); return; }
+	if (ncal_seen < 8) cal_seen[ncal_seen++] = h;
+	if (out->len && out->d[out->len - 1] != '\n') buf_addc(out, '\n');
+	if (out->len >= 2 && out->d[out->len - 2] != '\n') buf_addc(out, '\n');
+	buf_adds(out, d);
+	buf_addc(out, '\n');
+	free(d);
+#else
+	(void)out; (void)data; (void)len; (void)cte; (void)charset;
+#endif
+}
+
 /* The parts PGP/MIME adds: a signature, the version of an encrypted one. */
 static int pgp_part(const char *type)
 {
@@ -820,6 +882,8 @@ static void render_part(buf_t *out, const char *p, size_t len, int depth)
 		} else if (!strcmp(type, "multipart/alternative")) {
 			int pick = alt_pick(parts, n);
 			render_part(out, parts[pick].p, parts[pick].len, depth + 1);
+			for (int i = 0; i < n; i++)      /* an invitation next to the text */
+				if (i != pick && alt_calendar(parts[i])) render_part(out, parts[i].p, parts[i].len, depth + 1);
 		} else {
 			for (int i = 0; i < n; i++) {
 				if (i) ensure_para(out);
@@ -853,6 +917,11 @@ static void render_part(buf_t *out, const char *p, size_t len, int depth)
 		free(ds);
 	} else {
 		char *fn = part_name(disp, ct);
+		if (mime_is_calendar(type, fn)) {
+			char *cs = param_get(ct, "charset");
+			mime_cal_text(out, b, bl, cte, cs);
+			free(cs);
+		}
 		mime_att_line(out, fn, type, bl, cte);
 		free(fn);
 	}
@@ -883,6 +952,7 @@ static char *sanitize(buf_t *in)
 char *mime_render(const char *raw, size_t len, int all_headers)
 {
 	buf_t out = {0};
+	mime_cal_reset();
 
 	if (all_headers) {
 		const char *h, *b;
@@ -945,6 +1015,8 @@ static void collect_atts(const char *p, size_t len, int depth, mime_att **out, i
 		if (k && !strcmp(type, "multipart/alternative")) {
 			int pick = alt_pick(parts, k);
 			collect_atts(parts[pick].p, parts[pick].len, depth + 1, out, n);
+			for (int i = 0; i < k; i++)
+				if (i != pick && alt_calendar(parts[i])) collect_atts(parts[i].p, parts[i].len, depth + 1, out, n);
 		} else {
 			for (int i = 0; i < k; i++) collect_atts(parts[i].p, parts[i].len, depth + 1, out, n);
 		}

@@ -2,6 +2,7 @@
 #include "check.h"
 #include "../src/util.h"
 #include "../src/mime.h"
+#include "../src/buildopt.h"
 
 static char *cte(const char *in, const char *how)
 {
@@ -411,6 +412,55 @@ static void t_detect(void)
 	CHECK(!mime_is_markdown("text/plain"));
 }
 
+/* An invitation as Google and Outlook send it: in the alternative and as
+ * invite.ics; shown once, both listed */
+static void t_invitation(void)
+{
+	const char *m =
+		"From: a@example.com\r\nSubject: Invitation\r\nMIME-Version: 1.0\r\n"
+		"Content-Type: multipart/mixed; boundary=\"M\"\r\n\r\n"
+		"--M\r\nContent-Type: multipart/alternative; boundary=\"A\"\r\n\r\n"
+		"--A\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nYou have been invited.\r\n"
+		"--A\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>You have been invited.</p>\r\n"
+		"--A\r\nContent-Type: text/calendar; charset=utf-8; method=REQUEST\r\n"
+		"Content-Transfer-Encoding: 7bit\r\n\r\n"
+		"BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nDTSTART:20261215T090000Z\r\n"
+		"SUMMARY:Caf\xc3\xa9 meeting\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		"--A--\r\n"
+		"--M\r\nContent-Type: application/ics; name=\"invite.ics\"\r\n"
+		"Content-Disposition: attachment; filename=\"invite.ics\"\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+		/* the same calendar, base64 */
+		"QkVHSU46VkNBTEVOREFSDQpNRVRIT0Q6UkVRVUVTVA0KQkVHSU46VkVWRU5UDQpEVFNUQVJUOjIw\r\n"
+		"MjYxMjE1VDA5MDAwMFoNClNVTU1BUlk6Q2Fmw6kgbWVldGluZw0KRU5EOlZFVkVOVA0KRU5EOlZD\r\n"
+		"QUxFTkRBUg0K\r\n"
+		"--M--\r\n";
+	char *r = mime_render(m, strlen(m), 0);
+	CHECK_HAS(r, "You have been invited.");
+#if MCM_CALENDAR
+	CHECK_HAS(r, "---------- Invitation ----------\nWhat       Caf\xc3\xa9 meeting\nWhen       Tue 15 Dec 2026");
+	const char *again = strstr(r, "Invitation ---");
+	CHECK(again && !strstr(again + 1, "Invitation ---"));      /* once */
+#endif
+	CHECK_HAS(r, "[Attachment: invite.ics");
+	CHECK_HAS(r, "[Attachment: (unnamed)  (text/calendar");
+	free(r);
+
+	mime_att *a;
+	int n = mime_attachments(m, strlen(m), &a);
+	CHECK_INT(n, 2);
+	if (n == 2) {
+		CHECK_STR(a[0].type, "text/calendar");
+		CHECK_STR(a[1].name, "invite.ics");
+		CHECK_HAS(a[1].data, "SUMMARY:Caf\xc3\xa9 meeting");
+	}
+	mime_att_free(a, n);
+
+	CHECK(mime_is_calendar("text/calendar", NULL));
+	CHECK(mime_is_calendar("application/octet-stream", "Meeting.ICS"));
+	CHECK(!mime_is_calendar("application/pdf", "x.ics"));
+	CHECK(!mime_is_calendar("text/plain", "ics"));
+}
+
 void run_mime(void)
 {
 	RUN(t_cte);
@@ -427,4 +477,5 @@ void run_mime(void)
 	RUN(t_detect);
 	RUN(t_text_part);
 	RUN(t_alt_choose);
+	RUN(t_invitation);
 }

@@ -2,6 +2,7 @@
 #include "msgview.h"
 #include "mime.h"
 #include "textconv.h"
+#include "buildopt.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -64,6 +65,20 @@ static int inline_part(const mpart_t *p)
 static int pgp_part(const mpart_t *p)
 {
 	return is(p, "application", "pgp-signature") || is(p, "application", "pgp-encrypted");
+}
+
+/* An iCalendar part (an invitation): fetched and shown in words, and listed
+ * as an attachment too. */
+static int cal_part(const mpart_t *p)
+{
+#if MCM_CALENDAR
+	char type[100];
+	snprintf(type, sizeof type, "%s/%s", p->type, p->subtype);
+	return mime_is_calendar(type, p->name) && p->size <= MIME_CAL_MAX;
+#else
+	(void)p;
+	return 0;
+#endif
 }
 
 static mv_leaf *find_leaf(msgview_t *mv, const mpart_t *p)
@@ -212,7 +227,10 @@ static void walk(msgview_t *mv, mpart_t *p, buf_t *out)
 	if (is(p, "multipart", NULL)) {
 		if (!p->nkids) return;
 		if (is(p, "multipart", "alternative")) {
-			walk(mv, &p->kids[alt_pick(mv, p)], out);
+			int pick = alt_pick(mv, p);
+			walk(mv, &p->kids[pick], out);
+			for (int i = 0; i < p->nkids; i++)   /* an invitation next to the text */
+				if (i != pick && is(&p->kids[i], "text", "calendar")) walk(mv, &p->kids[i], out);
 		} else {
 			for (int i = 0; i < p->nkids; i++) {
 				if (out && i) ensure_para(out);
@@ -233,8 +251,13 @@ static void walk(msgview_t *mv, mpart_t *p, buf_t *out)
 	} else if (out) {
 		char type[100];
 		snprintf(type, sizeof type, "%s/%s", p->type, p->subtype);
+		mv_leaf *l = cal_part(p) ? find_leaf(mv, p) : NULL;
+		if (l && l->done) mime_cal_text(out, l->raw.d ? l->raw.d : "", l->raw.len, p->cte, p->charset);
 		ensure_nl(out);
 		mime_att_line(out, p->name, type, p->size, p->cte);
+	} else if (cal_part(p)) {
+		mv->leaves = xrealloc(mv->leaves, sizeof *mv->leaves * (size_t)(mv->nleaves + 1));
+		mv->leaves[mv->nleaves++] = (mv_leaf){.part = p};
 	}
 }
 
@@ -655,7 +678,10 @@ static void walk_atts(msgview_t *mv, mpart_t *p, mpart_t ***out, int *n)
 	if (is(p, "multipart", NULL)) {
 		if (!p->nkids) return;
 		if (is(p, "multipart", "alternative")) {
-			walk_atts(mv, &p->kids[alt_pick(mv, p)], out, n);
+			int pick = alt_pick(mv, p);
+			walk_atts(mv, &p->kids[pick], out, n);
+			for (int i = 0; i < p->nkids; i++)
+				if (i != pick && is(&p->kids[i], "text", "calendar")) walk_atts(mv, &p->kids[i], out, n);
 		} else {
 			for (int i = 0; i < p->nkids; i++) walk_atts(mv, &p->kids[i], out, n);
 		}
@@ -717,6 +743,7 @@ void mv_render(msgview_t *mv, int all_headers)
 		buf_printf(&out, "[PGP: %s]\n\n", mv->pgp_note);
 	}
 	textconv_styles(1);                  /* Markdown: bold, italic, ... marked */
+	mime_cal_reset();
 	walk(mv, mv->root ? mv->root : &mv->fallback, &out);
 	textconv_styles(0);
 	free(mv->sty);
@@ -738,6 +765,7 @@ char *mv_body(msgview_t *mv)
 	buf_t out = {0};
 	size_t saved = mv->more_off;
 	mv->more_off = MV_NO_MORE;
+	mime_cal_reset();
 	walk(mv, mv->root ? mv->root : &mv->fallback, &out);
 	if (mv->more_off != MV_NO_MORE) {
 		out.len = mv->more_off;

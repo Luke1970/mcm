@@ -95,7 +95,9 @@ as shown on bottom of window H W X S P T K:
                         in the browser. In the message window Enter
                         or a number opens this list too (12 Enter:
                         link 12). The attachments follow the links:
-                        Enter on one asks Open or Save, as T does
+                        Enter on one asks Open or Save, as T does;
+                        an invitation or .ics file also Calendar:
+                        its events shown in the calendar (F2)
 Up / Down            in the message window: to the previous / next
                      link or [Attachment: ...] on the screen (they
                      are underlined, the chosen one shown as

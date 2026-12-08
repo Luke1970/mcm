@@ -48,6 +48,11 @@ static struct {
 	int       view;
 	int       sel, top;         /* day view: the selected event, the first row shown */
 	char      status[400];
+	/* cal_show_ics: an invitation or .ics attachment shown with the rest */
+	const char *xdata;
+	size_t    xlen;
+	char      xname[128];
+	int       xon, xcal;
 } C;
 
 static const char *const MONTHS[] = {"January", "February", "March", "April", "May", "June", "July",
@@ -61,6 +66,13 @@ static const ui_menuitem cal_menu[] = {
 #define NCAL_MENU (int)(sizeof cal_menu / sizeof *cal_menu)
 
 static void cal_draw(void);
+
+/* The color of an event: the shown attachment's stand out. */
+static short ev_pair(const cal_event *e)
+{
+	if (C.xon && e->cal == C.xcal) return CP_HOTKEY;
+	return e->allday ? CP_HEADER : CP_NORMAL;
+}
 
 /* ------------------------------------------------------------------ */
 /* Days                                                                */
@@ -417,6 +429,10 @@ static void load(time_t from, time_t to)
 			ical_expand(s->ics.d ? s->ics.d : "", s->ics.len, from, to, cal, &C.ev);
 		}
 	}
+	if (C.xon) {
+		C.xcal = add_name(C.xname, NULL);
+		ical_expand(C.xdata, C.xlen, from, to, C.xcal, &C.ev);
+	}
 	cal_list_sort(&C.ev);
 	C.lfrom = from;
 	C.lto = to;
@@ -522,7 +538,7 @@ static void draw_cell(int y, int x, int w, int h, long long dn, const char *labe
 			fmt_hm(hm, sizeof hm, e->start);
 			snprintf(t, sizeof t, "%s %s", hm, e->summary);
 		}
-		ui_puts(yy, x, t, w, 0, e->allday ? CP_HEADER : CP_NORMAL);
+		ui_puts(yy, x, t, w, 0, ev_pair(e));
 	}
 }
 
@@ -620,7 +636,7 @@ static void draw_week(int top, int left, int W, int H)
 			char lines[3][256];
 			int nl = wrap_lines(e->summary, w, lines, H - row < 2 ? 1 : 2);
 			for (int l = 0; l < nl && row < H; l++)
-				ui_puts(top + row++, x, lines[l], w, 0, e->allday ? CP_HEADER : CP_NORMAL);
+				ui_puts(top + row++, x, lines[l], w, 0, ev_pair(e));
 		}
 		for (; row < H; row++) ui_puts(top + row, x, "", w, 0, CP_NORMAL);
 	}
@@ -659,7 +675,7 @@ static void draw_day(int top, int left, int W, int H)
 			ui_puts(top + r, left, " ", 1, 0, pair);
 			ui_puts(top + r, left + 1, t, tw, k == C.sel ? A_BOLD : 0, pair);
 			ui_puts(top + r, left + 1 + tw, e->summary, W - 1 - tw, e->allday ? A_BOLD : 0,
-			        k == C.sel ? pair : e->allday ? CP_HEADER : CP_NORMAL);
+			        k == C.sel ? pair : ev_pair(e));
 		}
 		if (e->location && r + 1 >= 0 && r + 1 < H) {
 			ui_puts(top + r + 1, left, "", 1 + tw, 0, pair);
@@ -715,7 +731,7 @@ static void cal_draw(void)
 		else draw_day(top, left, W - 1, H);
 	}
 	const char *st = *C.status ? C.status
-	               : !ncalsrcs ? "No calendars: c sets one up"
+	               : !ncalsrcs && !C.xon ? "No calendars: c sets one up"
 	               : C.view == V_DAY ? "Up/Down event  Enter details  Left/Right day  PgUp/PgDn  t today  v view"
 	                                 : "Arrows move  Enter day  PgUp/PgDn  t today  v view  r reload  c calendars";
 	ui_puts(LINES - 1, 0, " ", 1, 0, CP_MENU);
@@ -953,7 +969,7 @@ void cal_open(void)
 	}
 	C.today = day_of(time(NULL));
 	C.status[0] = '\0';
-	if (!ncalsrcs) {
+	if (!ncalsrcs && !C.xon) {
 		cal_draw();
 		if (!edit_source(-1)) return;
 	}
@@ -1044,5 +1060,35 @@ void cal_open(void)
 		if (C.cur != old) C.sel = C.top = 0;
 		ensure_loaded();
 	}
+}
+void cal_show_ics(const char *data, size_t len, const char *name)
+{
+	time_t first;
+	if (ical_first_start(data, len, &first) != 0) {
+		set_status("%s has no events", name);
+		return;
+	}
+	if (!C.inited) {
+		C.inited = 1;
+		C.view = V_MONTH;
+		C.cur = day_of(time(NULL));
+	}
+	long long cur = C.cur;
+	int view = C.view;
+	C.xdata = data;
+	C.xlen = len;
+	snprintf(C.xname, sizeof C.xname, "%s", name);
+	C.xon = 1;
+	C.cur = day_of(first);
+	C.view = V_WEEK;
+	C.sel = C.top = 0;
+	C.loaded = 0;
+	cal_open();
+	C.xon = 0;
+	C.xdata = NULL;
+	C.loaded = 0;                           /* without it next time */
+	C.cur = cur;
+	C.view = view;
+	C.sel = C.top = 0;
 }
 #endif

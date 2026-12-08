@@ -463,7 +463,9 @@ static int period_days(const rrule *r, int64_t d0n, int y0, int m0, int dd0, lon
 /* Events                                                              */
 
 typedef struct {
-	char  *uid, *summary, *location, *desc, *rrule;
+	char  *uid, *summary, *location, *desc, *rrule, *organizer;
+	buf_t  att;             /* attendees, one per line (ical_describe) */
+	int    natt;
 	itime  start, end, rid;
 	int    has_start, has_end, has_rid, has_dur, cancelled;
 	long   dur_days, dur_secs;
@@ -478,6 +480,8 @@ static void vev_free(vev *e)
 	free(e->location);
 	free(e->desc);
 	free(e->rrule);
+	free(e->organizer);
+	buf_free(&e->att);
 	free(e->ex);
 }
 
@@ -504,6 +508,33 @@ static void set_str(char **slot, const char *v)
 {
 	free(*slot);
 	*slot = unescape(v);
+}
+
+/* ORGANIZER / ATTENDEE: "Name <address>" (or one of them), malloc'd. */
+static char *person(const char *params, size_t plen, const char *v)
+{
+	char cn[200];
+	param(params, plen, "CN", cn, sizeof cn);
+	if (!strncasecmp(v, "mailto:", 7)) v += 7;
+	buf_t b = {0};
+	char *c = unescape(cn);
+	if (*c && *v && strcasecmp(c, v)) buf_printf(&b, "%s <%s>", c, v);
+	else buf_adds(&b, *c ? c : v);
+	free(c);
+	buf_cstr(&b);
+	return buf_steal(&b);
+}
+
+/* PARTSTAT as words ("" for none or unknown) */
+static const char *partstat(const char *ps)
+{
+	static const char *const map[][2] = {
+		{"ACCEPTED", "accepted"}, {"DECLINED", "declined"}, {"TENTATIVE", "maybe"},
+		{"NEEDS-ACTION", "no answer yet"}, {"DELEGATED", "delegated"},
+	};
+	for (size_t i = 0; i < sizeof map / sizeof *map; i++)
+		if (!strcasecmp(ps, map[i][0])) return map[i][1];
+	return "";
 }
 
 /* One logical (unfolded) line into an event. */
@@ -533,6 +564,16 @@ static void event_line(vev *e, char *line)
 	else if (!strcasecmp(name, "LOCATION")) set_str(&e->location, v);
 	else if (!strcasecmp(name, "DESCRIPTION")) set_str(&e->desc, v);
 	else if (!strcasecmp(name, "RRULE")) { free(e->rrule); e->rrule = xstrdup(v); }
+	else if (!strcasecmp(name, "ORGANIZER")) { free(e->organizer); e->organizer = person(params, plen, v); }
+	else if (!strcasecmp(name, "ATTENDEE") && e->natt < 200) {
+		char ps[32];
+		param(params, plen, "PARTSTAT", ps, sizeof ps);
+		char *who = person(params, plen, v);
+		const char *st = partstat(ps);
+		buf_printf(&e->att, "%s%s%s%s\n", who, *st ? " (" : "", st, *st ? ")" : "");
+		e->natt++;
+		free(who);
+	}
 	else if (!strcasecmp(name, "STATUS")) e->cancelled = !strncasecmp(v, "CANCELLED", 9);
 	else if (!strcasecmp(name, "DTSTART")) e->has_start = parse_time(v, tzid, date_only, &e->start) == 0;
 	else if (!strcasecmp(name, "DTEND")) e->has_end = parse_time(v, tzid, date_only, &e->end) == 0;
@@ -555,8 +596,9 @@ static void event_line(vev *e, char *line)
 }
 
 /* Unfold the text and collect its VEVENTs (VALARMs etc. inside left out). */
-static int parse_events(const char *text, size_t len, vev **out)
+static int parse_events(const char *text, size_t len, vev **out, char *method, size_t mn)
 {
+	if (method) *method = '\0';
 	vev *ev = NULL;
 	int n = 0, in_ev = 0, depth = 0;
 	buf_t line = {0};
@@ -594,6 +636,7 @@ static int parse_events(const char *text, size_t len, vev **out)
 			continue;
 		}
 		if (in_ev && !depth) event_line(&ev[n - 1], s);
+		else if (!in_ev && method && !strncasecmp(s, "METHOD:", 7)) snprintf(method, mn, "%s", s + 7);
 	}
 	buf_free(&line);
 	*out = ev;
@@ -627,7 +670,7 @@ static time_t occ_end(const vev *e, int64_t dn, time_t s, int64_t len_days, long
 int ical_expand(const char *text, size_t len, time_t from, time_t to, int cal, cal_list *out)
 {
 	vev *ev;
-	int n = parse_events(text, len, &ev), added = 0;
+	int n = parse_events(text, len, &ev, NULL, 0), added = 0;
 	/* the range in days, with room for time zones and long events */
 	struct tm tf, tt;
 	localtime_r(&from, &tf);
@@ -770,3 +813,180 @@ long long ical_days(int y, int m, int d) { return days_from_civil(y, m, d); }
 void ical_civil(long long dn, int *y, int *m, int *d) { civil_from_days(dn, y, m, d); }
 int ical_weekday(long long dn) { return weekday(dn); }
 int ical_days_in_month(int y, int m) { return days_in_month(y, m); }
+
+/* ------------------------------------------------------------------ */
+/* An invitation or .ics file in words                                 */
+
+static const char *const WD3[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+static const char *const MO3[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+/* "Mon 15 Dec 2026" (and " 10:00" with time) in local time */
+static void fmt_day(buf_t *b, time_t t, int with_time)
+{
+	struct tm tm;
+	localtime_r(&t, &tm);
+	int64_t dn = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+	buf_printf(b, "%s %d %s %d", WD3[weekday(dn)], tm.tm_mday, MO3[tm.tm_mon], tm.tm_year + 1900);
+	if (with_time) buf_printf(b, " %02d:%02d", tm.tm_hour, tm.tm_min);
+}
+
+static int same_day(time_t a, time_t b)
+{
+	struct tm x, y;
+	localtime_r(&a, &x);
+	localtime_r(&b, &y);
+	return x.tm_year == y.tm_year && x.tm_yday == y.tm_yday;
+}
+
+/* RRULE in words: "every 2 weeks on Mon, Wed, until 31 Dec 2026" */
+static void fmt_rule(buf_t *b, const rrule *r, time_t until)
+{
+	static const char *const unit[] = {"", "day", "week", "month", "year"};
+	if (r->interval > 1) buf_printf(b, "every %d %ss", r->interval, unit[r->freq]);
+	else buf_printf(b, "every %s", unit[r->freq]);
+	static const char *const ordw[] = {"last", "first", "second", "third", "fourth", "fifth"};
+	for (int i = 0; i < r->nbyday; i++) {
+		int o = r->byday[i].ord;
+		buf_adds(b, i ? ", " : " on ");
+		if (o == -1 || (o >= 1 && o <= 5)) buf_printf(b, "the %s ", ordw[o < 0 ? 0 : o]);
+		else if (o) buf_printf(b, "%d. ", o);
+		buf_adds(b, WD3[r->byday[i].wd]);
+	}
+	for (int i = 0; i < r->nbymd; i++) buf_printf(b, "%s%d", i ? ", " : " on day ", r->bymd[i]);
+	for (int i = 0; i < r->nbymonth; i++) buf_printf(b, "%s%s", i ? ", " : " in ", MO3[r->bymonth[i] - 1]);
+	if (r->count) buf_printf(b, ", %d times", r->count);
+	else if (r->has_until) {
+		buf_adds(b, ", until ");
+		fmt_day(b, until, 0);
+	}
+}
+
+/* Indent text after the first line (labels are 11 wide); at most max lines. */
+static void add_field(buf_t *b, const char *label, const char *text, int max)
+{
+	if (!text || !*text) return;
+	buf_printf(b, "%-11s", label);
+	int lines = 0;
+	for (const char *s = text; *s && lines < max; lines++) {
+		size_t k = strcspn(s, "\n");
+		size_t l = k;
+		while (l && (s[l - 1] == '\r' || s[l - 1] == ' ')) l--;
+		if (lines && l) buf_adds(b, "           ");
+		buf_add(b, s, l);
+		buf_addc(b, '\n');
+		s += k;
+		if (*s) s++;
+		if (lines + 1 == max && *s) buf_adds(b, "           ...\n");
+	}
+}
+
+#define DESCRIBE_MAX 5      /* events described; the rest are counted */
+
+char *ical_describe(const char *text, size_t len)
+{
+	vev *ev;
+	char method[32];
+	int n = parse_events(text, len, &ev, method, sizeof method);
+	if (n == 0) {
+		free(ev);
+		return NULL;
+	}
+	/* times first: to_time changes TZ, the formatting is in local time */
+	time_t *st = xcalloc((size_t)n + 1, sizeof *st), *en = xcalloc((size_t)n + 1, sizeof *en);
+	time_t *un = xcalloc((size_t)n + 1, sizeof *un);
+	rrule *rr = xcalloc((size_t)n + 1, sizeof *rr);
+	int *hasr = xcalloc((size_t)n + 1, sizeof *hasr);
+	for (int i = 0; i < n && i < DESCRIBE_MAX; i++) {
+		vev *e = &ev[i];
+		if (!e->has_start) continue;
+		st[i] = to_time(&e->start, INT64_MIN);
+		if (e->has_end) en[i] = to_time(&e->end, INT64_MIN);
+		else if (e->has_dur) en[i] = st[i] + e->dur_days * 86400 + e->dur_secs;
+		else en[i] = e->start.kind == T_DATE ? st[i] + 86400 : st[i];
+		if (e->rrule && parse_rrule(e->rrule, &rr[i]) == 0) {
+			hasr[i] = 1;
+			if (rr[i].has_until) un[i] = to_time(&rr[i].until, INT64_MIN);
+		}
+	}
+	zone_restore();
+
+	buf_t b = {0};
+	const char *kind = !strcasecmp(method, "REQUEST") ? "Invitation"
+	                 : !strcasecmp(method, "CANCEL") ? "Cancelled"
+	                 : !strcasecmp(method, "REPLY") ? "Reply to an invitation"
+	                 : !strcasecmp(method, "COUNTER") ? "Proposal for a new time"
+	                 : n == 1 ? "Calendar event" : "Calendar";
+	if (n > 1) buf_printf(&b, "---------- %s: %d events ----------\n", kind, n);
+	else buf_printf(&b, "---------- %s ----------\n", kind);
+	for (int i = 0; i < n && i < DESCRIBE_MAX; i++) {
+		vev *e = &ev[i];
+		if (i) buf_addc(&b, '\n');
+		buf_t w = {0};
+		add_field(&b, "What", e->summary && *e->summary ? e->summary : "(no title)", 3);
+		if (e->has_start) {
+			int allday = e->start.kind == T_DATE;
+			fmt_day(&w, st[i], !allday);
+			if (allday) {
+				if (en[i] - st[i] > 86400 + 3600) {     /* more days; DTEND is the day after */
+					buf_adds(&w, " - ");
+					fmt_day(&w, en[i] - 86400, 0);
+				}
+				buf_adds(&w, " (all day)");
+			} else if (en[i] > st[i]) {
+				if (same_day(st[i], en[i] - 1)) {
+					struct tm tm;
+					localtime_r(&en[i], &tm);
+					buf_printf(&w, "-%02d:%02d", tm.tm_hour, tm.tm_min);
+				} else {
+					buf_adds(&w, " - ");
+					fmt_day(&w, en[i], 1);
+				}
+			}
+			if (e->cancelled) buf_adds(&w, "  CANCELLED");
+			buf_cstr(&w);
+			add_field(&b, "When", w.d, 1);
+			if (hasr[i] && !e->has_rid) {
+				w.len = 0;
+				fmt_rule(&w, &rr[i], un[i]);
+				buf_cstr(&w);
+				add_field(&b, "Repeats", w.d, 1);
+			}
+		}
+		add_field(&b, "Where", e->location, 3);
+		add_field(&b, "Organizer", e->organizer, 1);
+		if (e->natt) {
+			buf_cstr(&e->att);
+			add_field(&b, e->natt > 1 ? "Attendees" : "Attendee", e->att.d, 12);
+		}
+		add_field(&b, "Details", e->desc, 25);
+		buf_free(&w);
+	}
+	if (n > DESCRIBE_MAX) buf_printf(&b, "\n... and %d more events\n", n - DESCRIBE_MAX);
+
+	for (int i = 0; i < n; i++) vev_free(&ev[i]);
+	free(ev);
+	free(st);
+	free(en);
+	free(un);
+	free(rr);
+	free(hasr);
+	buf_cstr(&b);
+	return buf_steal(&b);
+}
+
+int ical_first_start(const char *text, size_t len, time_t *start)
+{
+	vev *ev;
+	int n = parse_events(text, len, &ev, NULL, 0), found = 0;
+	for (int i = 0; i < n; i++) {
+		if (!ev[i].has_start) continue;
+		time_t t = to_time(&ev[i].start, INT64_MIN);
+		if (!found || t < *start) *start = t;
+		found = 1;
+	}
+	zone_restore();
+	for (int i = 0; i < n; i++) vev_free(&ev[i]);
+	free(ev);
+	return found ? 0 : -1;
+}
