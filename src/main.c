@@ -152,6 +152,7 @@ static int open_local_account(void)
 			str_trim(ac->user);
 		}
 		expand_home(full, sizeof full, ac->path);
+		if (A.readonly) store_set_readonly(A.im);
 		if (store_open_local(A.im, full, NULL) == 0) {
 			account_name(ac);
 			return 0;
@@ -535,6 +536,10 @@ static void leave_account(void)
  * If the login is cancelled or fails, the previous account is opened again. */
 void switch_account(const char *name)
 {
+	if (A.readonly) {
+		set_status("%s", "Read only (mcm -r): restart mcm for another account");
+		return;
+	}
 	account_t *old = ac;
 	config_save();
 	leave_account();
@@ -643,9 +648,10 @@ int main(int argc, char **argv)
 		if (!strcmp(argv[i], "--help")) { help(); return 0; }
 		if (!strcmp(argv[i], "--programs")) { programs(); return 0; }
 		if (!strcmp(argv[i], "--version")) { puts("Mail Commander (mcm) " MCM_VERSION); return 0; }
+		if (!strcmp(argv[i], "--read-only")) { static char r[] = "-r"; argv[i] = r; }
 	}
 	int c;
-	while ((c = getopt(argc, argv, "a:ns:p:u:t:f:hV")) != -1) {
+	while ((c = getopt(argc, argv, "a:ns:p:u:t:f:rhV")) != -1) {
 		switch (c) {
 		case 'a': opt_a = optarg; break;
 		case 'n': opt_n = 1; break;
@@ -654,6 +660,7 @@ int main(int argc, char **argv)
 		case 'p': snprintf(ac->port, sizeof ac->port, "%s", optarg); break;
 		case 'u': snprintf(ac->user, sizeof ac->user, "%s", optarg); break;
 		case 't': snprintf(A.theme, sizeof A.theme, "%s", optarg); break;
+		case 'r': A.readonly = 1; break;
 		case 'V': puts("Mail Commander (mcm) " MCM_VERSION); return 0;
 		case 'h': help(); return 0;
 		default: usage(); return 2;
@@ -661,6 +668,11 @@ int main(int argc, char **argv)
 	}
 	if (optind < argc - 1) { usage(); return 2; }
 	if (optind == argc - 1 && parse_url(argv[optind]) < 0) return 2;
+	if (A.readonly && (cli.type != STORE_LOCAL || !*cli.path || opt_n || opt_export || opt_import)) {
+		fprintf(stderr, "mcm: -r needs a Maildir, mbox, MH or sdbox path (WHERE), "
+		                "and no -n, --export or --import\n");
+		return 2;
+	}
 	ac = NULL;
 
 	/* colors: the text file ~/.config/mcm/NAME.theme, read at every start */
@@ -716,6 +728,7 @@ int main(int argc, char **argv)
 
 	open_start_folder();
 	if (*theme_err && !*A.status) set_status("%s", theme_err);
+	if (A.readonly && !*A.status) set_status("Read only: %s (nothing is changed)", ac->path);
 
 	for (;;) {
 		sync_changes();

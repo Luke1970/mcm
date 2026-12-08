@@ -65,7 +65,9 @@ enum { MIME_PLAIN, MIME_HTML, MIME_MARKDOWN };
  * <html? (Some newsletters send one as their plain-text version.) */
 int mime_looks_like_html(const char *s, size_t n);
 /* A plain-text version not worth showing when there is HTML: an HTML page,
- * or text with three or more CSS rules (sel{prop:value}) left in it. */
+ * text with three or more CSS rules (sel{prop:value}) left in it, or a short
+ * text that only points at the HTML ("your mail program cannot show HTML",
+ * "view this e-mail in your browser" and a link). */
 int mime_plain_is_bad(const char *s, size_t n);
 /* T: render the plain-text version as sent (mime_render), not mcm's
  * choice; does the message have a plain-text part T can show? */

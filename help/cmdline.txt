@@ -29,6 +29,10 @@ Options:
   -p PORT     port (default 993 for IMAP, 995 for POP3)
   -u USER     login name
   -t THEME    color theme: a name (~/.config/mcm/NAME.theme) or a file
+  -r, --read-only  only read the local mail in WHERE (Maildir, mbox, MH,
+              sdbox), for maintenance: flags (seen ...) last until exit;
+              no writing, moving, deleting, new folders or sending, and
+              mcm.conf is not changed
   -V          version
   --programs  which PDF viewer, web browser and editor mcm uses here
   --export DIR   log in, write every folder into the new Maildir DIR, quit
@@ -96,6 +100,7 @@ Keys (? in mcm shows them all, F1 opens the menu):
   A             accounts            C  config (SMTP, wrap width, passwords)
   L             filter the email list on subject or sender (Esc: all again)
   F5            new mail            Q  quit
+  F2            the calendar (v: day, week, month; c: set up calendars)
   Ctrl-Q        quit at once, from anywhere (a message being written is
                 saved in ~/.local/share/mcm/unsent-DATE.txt)
   Ctrl-C        the same, also while mcm waits for the network;

@@ -384,13 +384,14 @@ void load_theme(theme_t *t, char *msg, size_t n)
 	theme_defaults(t);
 	*msg = '\0';
 	int created = 0;
-	char *tp = theme_user_file(A.theme, &created);
+	int *cr = A.readonly ? NULL : &created;   /* mcm -r: no new file */
+	char *tp = theme_user_file(A.theme, cr);
 	if (!tp) tp = theme_find(A.theme);
 	if (!tp && !strchr(A.theme, '/') && !strstr(A.theme, ".theme")) {
 		/* amber, green, night, eink, paper: called NAME-256color since 0.994 */
 		char alt[sizeof A.theme];
 		if (snprintf(alt, sizeof alt, "%s-256color", A.theme) < (int)sizeof alt) {
-			tp = theme_user_file(alt, &created);
+			tp = theme_user_file(alt, cr);
 			if (!tp) tp = theme_find(alt);
 			if (tp) snprintf(A.theme, sizeof A.theme, "%s", alt);
 		}

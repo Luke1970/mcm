@@ -486,6 +486,17 @@ static void ensure_para(buf_t *out)
 
 typedef struct { const char *p; size_t len; } span_t;
 
+/* After "--BOUNDARY" on a line: only spaces (a part starts) or "--" (the
+ * end). Anything else means another boundary that starts the same way, such
+ * as "--X_alt" for X (RFC 2046 5.1.1; some PHP shops nest them like that). */
+static int boundary_end(const char *p, const char *eol)
+{
+	if (eol - p >= 2 && p[0] == '-' && p[1] == '-') return 1;
+	for (; p < eol; p++)
+		if (*p != ' ' && *p != '\t' && *p != '\r') return 0;
+	return 1;
+}
+
 static int split_multipart(const char *body, size_t blen, const char *boundary,
                            span_t **parts_out)
 {
@@ -499,7 +510,7 @@ static int split_multipart(const char *body, size_t blen, const char *boundary,
 		const char *next = eol ? eol + 1 : end;
 
 		if ((size_t)(end - pos) >= 2 + bl && pos[0] == '-' && pos[1] == '-' &&
-		    !memcmp(pos + 2, boundary, bl)) {
+		    !memcmp(pos + 2, boundary, bl) && boundary_end(pos + 2 + bl, eol ? eol : end)) {
 			if (part_start) {
 				const char *pe = pos;
 				if (pe > part_start && pe[-1] == '\n') pe--;
@@ -613,9 +624,58 @@ static int css_rules(const char *s, size_t n, int max)
 	return found;
 }
 
+/* Does s[0..n) contain word w (ASCII, any case)? */
+static int has_word(const char *s, size_t n, const char *w)
+{
+	size_t wl = strlen(w);
+	for (size_t i = 0; i + wl <= n; i++)
+		if (!strncasecmp(s + i, w, wl)) return 1;
+	return 0;
+}
+
+/* A plain-text version that only points at the HTML: "Your e-mail program
+ * does not support HTML", "Bekijk deze e-mail in uw browser", "Click here
+ * for the online version" and a link. At most STUB_WORDS words (links and
+ * lines of ---- or ==== not counted) and one of the words below. */
+#define STUB_WORDS 40
+static int plain_is_stub(const char *s, size_t n)
+{
+	static const char *const hint[] = {
+		"html", "browser", "online", "webversie", "web version", "webversion",
+		"klik hier", "click here", "hier klicken", "navigateur", "en ligne", NULL};
+	int words = 0, links = 0;
+	buf_t text = {0};                             /* the words, without the links */
+	for (size_t i = 0; i < n;) {
+		while (i < n && isspace((unsigned char)s[i])) i++;
+		size_t b = i;
+		while (i < n && !isspace((unsigned char)s[i])) i++;
+		if (i == b) break;
+		size_t len = i - b;
+		const char *t = s + b;
+		if ((len > 3 && memmem(t, len, "://", 3)) || (len > 4 && !strncasecmp(t, "www.", 4)) ||
+		    (len > 7 && !strncasecmp(t, "mailto:", 7))) {
+			links++;
+			continue;
+		}
+		int alnum = 0;
+		for (size_t k = 0; k < len && !alnum; k++) alnum = isalnum((unsigned char)t[k]) || (t[k] & 0x80);
+		if (!alnum) continue;
+		if (++words > STUB_WORDS) {
+			buf_free(&text);
+			return 0;
+		}
+		buf_add(&text, t, len);
+		buf_addc(&text, ' ');
+	}
+	int stub = !words && links > 0;               /* only a link */
+	for (int i = 0; !stub && hint[i]; i++) stub = has_word(text.d, text.len, hint[i]);
+	buf_free(&text);
+	return stub;
+}
+
 int mime_plain_is_bad(const char *s, size_t n)
 {
-	return mime_looks_like_html(s, n) || css_rules(s, n, 3) >= 3;
+	return mime_looks_like_html(s, n) || css_rules(s, n, 3) >= 3 || plain_is_stub(s, n);
 }
 
 /* The plain text of part p is an HTML page or full of CSS (decoded first). */
@@ -642,8 +702,8 @@ static int prefer_plain;
 void mime_set_plain(int on) { prefer_plain = on; }
 
 /* The part of a multipart/alternative that is shown: the plain text, unless
- * it is empty (only a line break or two, also in base64), an HTML page or
- * full of CSS, and there is HTML; else the HTML, else a nested multipart,
+ * it is empty (only a line break or two, also in base64), an HTML page,
+ * full of CSS or only a pointer to the HTML (plain_is_stub), and there is HTML; else the HTML, else a nested multipart,
  * else the first. With prefer_plain: the plain text whenever there is one. */
 static int alt_pick(span_t *parts, int n)
 {

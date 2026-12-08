@@ -327,6 +327,10 @@ static void pgp_line(buf_t *t, int encrypt)
 /* Start the editor: 'm' new mail, 'r' reply, 'f' forward. */
 void compose_start(int kind)
 {
+	if (A.readonly) {
+		set_status("%s", "Read only (mcm -r): no mail is written");
+		return;
+	}
 	compose_ctx c = {0};
 	snprintf(c.auto_date, sizeof c.auto_date, "%s", compose_date(time(NULL)));
 	char from[800];
@@ -492,6 +496,10 @@ void compose_start(int kind)
  * the old one stays in Drafts. */
 void compose_draft(void)
 {
+	if (A.readonly) {
+		set_status("%s", "Read only (mcm -r): no mail is written");
+		return;
+	}
 	const folder_t *df = special_folder(FOLDER_DRAFTS);
 	if (A.cur_folder < 0 || df != &A.folders[A.cur_folder]) {
 		set_status("%s", "E opens a draft again: open the Drafts folder first");

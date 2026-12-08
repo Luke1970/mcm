@@ -138,6 +138,11 @@ int handle_key(int ch)
 	case KEY_F(5):
 		refresh_folder(0);
 		return 1;
+#if MCM_CALENDAR
+	case KEY_F(2):                              /* the calendar */
+		cal_open();
+		return 1;
+#endif
 	case 'h': case 'H':                        /* the raw message, full screen */
 		handle_key_raw();
 		return 1;

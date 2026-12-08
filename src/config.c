@@ -60,6 +60,9 @@ void account_name(account_t *a)
 	}
 }
 
+calsrc_t calsrcs[MAX_CALENDARS];
+int      ncalsrcs;
+
 void config_load(void)
 {
 	char p[1024], line[4096];
@@ -67,6 +70,7 @@ void config_load(void)
 	FILE *f = fopen(p, "r");
 	if (!f) return;
 	account_t *a = NULL;
+	calsrc_t *cs = NULL;                          /* in a [calendar] section */
 	int other = 0;                                /* in a section that is not [account] */
 	while (fgets(line, sizeof line, f)) {
 		char *s = str_trim(line);
@@ -76,8 +80,18 @@ void config_load(void)
 			if (!e) continue;
 			*e = '\0';
 			s = str_trim(s + 1);
-			other = strncasecmp(s, "account", 7) != 0;
 			a = NULL;
+			cs = NULL;
+			if (!strncasecmp(s, "calendar", 8) && (!s[8] || isspace((unsigned char)s[8]))) {
+				other = 1;
+				if (ncalsrcs < MAX_CALENDARS) {
+					cs = &calsrcs[ncalsrcs++];
+					memset(cs, 0, sizeof *cs);
+					snprintf(cs->name, sizeof cs->name, "%s", str_trim(s + 8));
+				}
+				continue;
+			}
+			other = strncasecmp(s, "account", 7) != 0;
 			if (other) continue;
 			s = str_trim(s + 7);
 			a = account_find(s);
@@ -85,9 +99,17 @@ void config_load(void)
 			continue;
 		}
 		char *eq = strchr(s, '=');
-		if (!eq || other) continue;
+		if (!eq || (other && !cs)) continue;
 		*eq = '\0';
 		char *k = str_trim(s), *v = str_trim(eq + 1);
+		if (cs) {
+			if (!strcasecmp(k, "url")) snprintf(cs->url, sizeof cs->url, "%s", v);
+			else if (!strcasecmp(k, "user")) snprintf(cs->user, sizeof cs->user, "%s", v);
+			else if (!strcasecmp(k, "password")) set_secret(&cs->pass_enc, *v ? xstrdup(v) : NULL);
+			else if (!strcasecmp(k, "store_password"))
+				cs->store = !strcasecmp(v, "yes") ? STORE_YES : !strcasecmp(v, "no") ? STORE_NO : STORE_ASK;
+			continue;
+		}
 		if (!strcasecmp(k, "theme")) { snprintf(A.theme, sizeof A.theme, "%s", v); continue; }
 		if (!strcasecmp(k, "last_account")) { snprintf(last_account, sizeof last_account, "%s", v); continue; }
 		if (!strcasecmp(k, "message_wrap")) { A.nowrap = !atoi(v); continue; }
@@ -152,6 +174,7 @@ void config_mkdir(void)
 /* Write all accounts (to a new file, then rename: never a half file). */
 void config_save(void)
 {
+	if (A.readonly) return;           /* mcm -r writes nothing */
 	char p[1100], tmp[1110];
 	config_mkdir();
 	config_path(p, sizeof p, "mcm.conf");
@@ -220,6 +243,18 @@ void config_save(void)
 		if (*a->pgp)
 			fprintf(f, "# PGP: no, yes, or what new mail gets: sign, encrypt, sign encrypt\npgp = %s\n", a->pgp);
 		if (*a->pgp_key) fprintf(f, "pgp_key = %s\n", a->pgp_key);
+	}
+	for (int i = 0; i < ncalsrcs; i++) {
+		const calsrc_t *c = &calsrcs[i];
+		if (!*c->url) continue;
+		fprintf(f, "\n[calendar %s]\n", c->name);
+		if (i == 0)
+			fprintf(f, "# url: a CalDAV server or calendar, an .ics address (Google: the secret\n"
+			           "# address in iCal format) or a file. F2 in mcm shows the calendar.\n");
+		fprintf(f, "url = %s\n", c->url);
+		if (*c->user) fprintf(f, "user = %s\n", c->user);
+		if (c->store != STORE_ASK) fprintf(f, "store_password = %s\n", c->store == STORE_YES ? "yes" : "no");
+		if (c->pass_enc) fprintf(f, "password = %s\n", c->pass_enc);
 	}
 	int bad = ferror(f);
 	if (fclose(f) != 0 || bad) { unlink(tmp); return; }

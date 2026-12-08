@@ -27,6 +27,7 @@
 #include "ui.h"
 #include "util.h"
 #include "vault.h"
+#include "cal.h"
 
 #include <ctype.h>
 #include <wctype.h>
@@ -102,6 +103,19 @@ enum { STORE_ASK, STORE_YES, STORE_NO };
 extern account_t  accts[MAX_ACCOUNTS];
 extern int        naccts;
 extern account_t *ac;              /* the account in use */
+
+/* Calendars (F2, the calendar module; kept in mcm.conf also when mcm is
+ * built without it): [calendar NAME] sections. */
+#define MAX_CALENDARS 16
+typedef struct {
+	char  name[64];
+	char  url[1024];           /* CalDAV server or calendar, .ics address, or a file */
+	char  user[256];           /* empty: no login */
+	char *pass_enc;            /* encrypted like the mail passwords (vault.h) */
+	int   store;               /* STORE_ASK / STORE_YES / STORE_NO */
+} calsrc_t;
+extern calsrc_t calsrcs[MAX_CALENDARS];
+extern int      ncalsrcs;
 extern char       last_account[64];
 extern char      *master_check;    /* encrypted known text: verifies the master password */
 extern char      *master;          /* master password, in memory only once typed */
@@ -141,6 +155,7 @@ typedef struct {
 	char      theme[128];
 	char      start_folder[512];   /* from the -f URL; empty = INBOX */
 	int       type_given;          /* the command line said IMAP, POP3 or local */
+	int       readonly;            /* mcm -r: local folders only read, mcm.conf not written */
 	/* sending */
 	char     *smtp_pass;           /* memory only; NULL = use the IMAP password */
 	net_trust smtp_trust;

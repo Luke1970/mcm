@@ -21,6 +21,8 @@ void        store_free(store_t *s);
 int         store_kind(const store_t *s);
 const char *store_error(store_t *s);
 void        store_set_cert_check(store_t *s, net_cert_fn fn, void *ctx);
+/* LOCAL: never write to the folders (mcm -r, see local_set_readonly). */
+void        store_set_readonly(store_t *s);
 
 /* IMAP, POP3: connect (TLS) and log in. */
 int  store_connect(store_t *s, const char *host, const char *port);

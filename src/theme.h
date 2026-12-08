@@ -27,7 +27,8 @@ void  theme_defaults(theme_t *t);
 char *theme_find(const char *name);
 /* The user's editable copy ~/.config/mcm/NAME.theme. Created when missing:
  * copied from the installed theme NAME, or the built-in colors for
- * "default". malloc'd path, or NULL (NAME is a path or unknown). */
+ * "default". malloc'd path, or NULL (NAME is a path or unknown).
+ * created NULL: only an existing file, nothing is written (mcm -r). */
 char *theme_user_file(const char *name, int *created);
 /* Names of all themes found (the user's folder, ./themes, the installed
  * ones), sorted. Returns how many; *out is malloc'd, as is every name. */

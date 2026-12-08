@@ -18,3 +18,5 @@ dos/*.obj
 dos/*.err
 # local notes
 gdb.txt
+src/buildopt.h
+src/buildopt.h.new

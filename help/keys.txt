@@ -128,6 +128,9 @@ A  Account           switch account, name, full name, password
 C  Config            SMTP, account, wrap width, theme, passwords
 Ctrl-← / Ctrl-→      narrower / wider left column (or drag the border)
 F5                   refresh folder (new mail)
+F2                   the calendar (CalDAV, .ics): v day / week / month,
+                     arrows move, Enter opens, c sets up calendars,
+                     ? its keys, Esc back (not in a CALENDAR=0 build)
 Ctrl-L               redraw screen
 F1 / F10             the menu: every command in six columns (MCM,
                      Account, Folders, Emaillist, Email, Help);

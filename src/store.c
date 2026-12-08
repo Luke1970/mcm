@@ -108,6 +108,11 @@ void store_set_cert_check(store_t *s, net_cert_fn fn, void *ctx)
 	if (s->pop) pop3_set_cert_check(s->pop, fn, ctx);
 }
 
+void store_set_readonly(store_t *s)
+{
+	if (s->loc) local_set_readonly(s->loc);
+}
+
 int store_connect(store_t *s, const char *host, const char *port)
 {
 	CLR(s);

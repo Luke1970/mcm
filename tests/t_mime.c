@@ -205,6 +205,19 @@ static void t_render(void)
 	r = mime_render_body(pg, strlen(pg));
 	CHECK_HAS(r, "the real one");
 	free(r);
+	/* a plain text that only says the HTML cannot be shown, and an inner
+	 * boundary that starts like the outer one (X and X_alt) */
+	const char *st = "Content-Type: multipart/mixed; boundary=\"--=_X\"\r\n\r\n"
+	    "----=_X\r\nContent-Type: multipart/alternative; boundary=\"--=_X_alt\"\r\n\r\n"
+	    "----=_X_alt\r\nContent-Type: text/plain\r\n\r\n"
+	    "This is a HTML email and your email client software does not support HTML email!\r\n"
+	    "----=_X_alt\r\nContent-Type: text/html\r\n\r\n<p>Your order 585</p>\r\n"
+	    "----=_X_alt--\r\n----=_X--\r\n";
+	r = mime_render_body(st, strlen(st));
+	CHECK_HAS(r, "Your order 585");
+	CHECK_NOT_HAS(r, "does not support");
+	CHECK_NOT_HAS(r, "malformed");
+	free(r);
 	CHECK(mime_has_plain(a, strlen(a)));
 	CHECK(!mime_has_attachment(a, strlen(a)));
 }
@@ -373,6 +386,26 @@ static void t_detect(void)
 	const char *css = "a{b:c} d{e:f} g{h:i} text";
 	CHECK(mime_plain_is_bad(css, strlen(css)));
 	CHECK(!mime_plain_is_bad("Dear all,\nsee {this}.\n", 22));
+	/* stubs that only point at the HTML version */
+	static const char *const stub[] = {
+		"This is a HTML email and your email client software does not support HTML email!\n",
+		"Uw email client ondersteunt geen HTML opgemaakte email, zie de bijlage(n) voor de\r\n"
+		"originele inhoud van deze email\r\n",
+		"bekijk deze mail in uw browser\n",
+		"Bekijk deze e-mail online via de onderstaande link.\nhttp://www.example.com/p.asp?id=2834\n",
+		"Bekijk in browser https://t.example.nl/r/?id=1\n-----------\nbinck.nl\n-----------\n"
+		"Dit weekend verhuist uw rekening\n------------\n",
+		"https://example.com/newsletter/42\n",
+		NULL};
+	for (int i = 0; stub[i]; i++) CHECK(mime_plain_is_bad(stub[i], strlen(stub[i])));
+	/* real (short) text stays */
+	const char *thanks = "Geachte heer, Hartelijk dank voor uw bestelling! Uw bestelling is "
+	                     "aangeboden aan PostNL. Met vriendelijke groet, PrintAbout\n";
+	CHECK(!mime_plain_is_bad(thanks, strlen(thanks)));
+	char longer[2000] = "";
+	for (int i = 0; i < 45; i++) strcat(longer, "word ");
+	strcat(longer, "view it online at https://example.com\n");
+	CHECK(!mime_plain_is_bad(longer, strlen(longer)));
 	CHECK(mime_is_markdown("text/markdown"));
 	CHECK(mime_is_markdown("TEXT/X-MARKDOWN"));
 	CHECK(!mime_is_markdown("text/plain"));

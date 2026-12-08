@@ -69,7 +69,7 @@ int utf8_valid(const char *s, size_t n)
 
 static const struct { const char *name; void (*run)(void); } groups[] = {
 	{"util", run_util}, {"mime", run_mime}, {"textconv", run_textconv},
-	{"config", run_config}, {"vault", run_vault}, {"fuzz", run_fuzz},
+	{"config", run_config}, {"vault", run_vault}, {"fuzz", run_fuzz}, {"ical", run_ical},
 };
 
 int main(int argc, char **argv)

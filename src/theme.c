@@ -253,7 +253,7 @@ static int copy_file(const char *from, const char *to)
 
 char *theme_user_file(const char *name, int *created)
 {
-	*created = 0;
+	if (created) *created = 0;
 	if (!*name || strchr(name, '/') || (strlen(name) > 6 && !strcmp(name + strlen(name) - 6, ".theme")))
 		return NULL;
 	const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
@@ -263,6 +263,7 @@ char *theme_user_file(const char *name, int *created)
 	else return NULL;
 	snprintf(p, sizeof p, "%s/%s.theme", dir, name);
 	if (readable(p)) return xstrdup(p);
+	if (!created) return NULL;
 
 	make_dirs(dir);
 	char src[1024];

@@ -80,6 +80,7 @@ struct local {
 	int       new_kind;    /* LF_NEW_*: the kind a new folder gets, -1 none */
 	char      sub_delim;   /* '.' Maildir++, '/' directories */
 	int       dbox;        /* the root is a Dovecot sdbox tree (read only) */
+	int       ro;          /* mcm -r: nothing is written; flags in memory only */
 
 	pop3_t   *pop;
 	char     *state_file;
@@ -292,6 +293,16 @@ void local_free(local_t *l)
 }
 
 const char *local_error(local_t *l) { return l->err; }
+
+void local_set_readonly(local_t *l) { l->ro = 1; }
+
+/* mcm -r: refuse a change (-1, with the error set). */
+static int ro_refuse(local_t *l)
+{
+	if (!l->ro) return 0;
+	seterr(l, "read only (mcm -r): nothing is changed");
+	return 1;
+}
 
 #define mkdirs make_dirs
 
@@ -558,7 +569,7 @@ static void scan_folders(local_t *l)
 	} else if (root && is_mbox(root)) {
 		add_folder(l, l->pop ? "Local" : "INBOX", root, LF_MBOX, '/');
 	}
-	if (new_kind >= 0) {
+	if (new_kind >= 0 && !l->ro) {    /* mcm -r: only what is there */
 		static const char *const want[] = {"Sent", "Drafts", "Deleted Items"};
 		int have_trash = name_used(l, "Trash") || name_used(l, "Deleted") ||
 		                 name_used(l, "Deleted Messages");
@@ -1423,6 +1434,10 @@ static int set_flag(local_t *l, uint32_t uid, char flag)
 	if (flag == 'R') m->answered = 1;
 	if (flag == 'F') m->flagged = 1;
 	const lfolder *f = cur(l);
+	if (l->ro) {                      /* mcm -r: like mbox, memory only */
+		m->mine |= flag == 'S' ? 1 : flag == 'R' ? 2 : 4;
+		return 0;
+	}
 	if (f->kind == LF_MAILDIR) return maildir_set(l, m, flag);
 	if (f->kind == LF_MH) {
 		int v = atoi(m->key);
@@ -1592,6 +1607,7 @@ int local_changes(local_t *l, uint32_t *exists, const uint32_t **expunged, int *
 int local_copy(local_t *l, const uint32_t *uids, int n, const char *dest, int *done)
 {
 	*done = 0;
+	if (ro_refuse(l)) return -1;
 	const lfolder *f = cur(l);
 	if (!f) {
 		seterr(l, "no folder open");
@@ -1691,6 +1707,7 @@ int local_copies(local_t *l, const char **dest)
 
 int local_uncopy(local_t *l, const char *back)
 {
+	if (ro_refuse(l)) return -1;
 	if (!l->ncp) {
 		seterr(l, "there is nothing to undo");
 		return -1;
@@ -1786,6 +1803,7 @@ int local_uncopy(local_t *l, const char *back)
 
 int local_remove(local_t *l, const uint32_t *uids, int n)
 {
+	if (ro_refuse(l)) return -1;
 	lfolder *f = l->sel >= 0 ? &l->f[l->sel] : NULL;
 	if (!f) {
 		seterr(l, "no folder open");
@@ -2076,6 +2094,7 @@ static int append_mh(local_t *l, const char *path, const char *flags, const buf_
 
 int local_append(local_t *l, const char *name, const char *flags, const char *data, size_t len)
 {
+	if (ro_refuse(l)) return -1;
 	lfolder *f = find_folder(l, name);
 	if (!f) {
 		seterr(l, "no folder %s", name);
@@ -2179,6 +2198,7 @@ static int exists(const char *p)
 
 int local_create(local_t *l, const char *name)
 {
+	if (ro_refuse(l)) return -1;
 	lfolder *f = find_folder(l, name);
 	if (f && f->kind < LF_NEW_MAILDIR) {
 		seterr(l, "%s already exists", name);
@@ -2276,6 +2296,7 @@ static int has_children(local_t *l, const lfolder *f)
 
 int local_rename(local_t *l, const char *from, const char *to)
 {
+	if (ro_refuse(l)) return -1;
 	lfolder *f = own_folder(l, from, "renamed");
 	if (!f || !name_ok(l, to) || !parent_ok(l, to)) return -1;
 	size_t n = strlen(from);
@@ -2337,6 +2358,7 @@ static int clear_files(local_t *l, const char *dir)
 
 int local_delete_folder(local_t *l, const char *name)
 {
+	if (ro_refuse(l)) return -1;
 	lfolder *f = own_folder(l, name, "deleted");
 	if (!f) return -1;
 	if (has_children(l, f)) {

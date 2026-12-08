@@ -164,6 +164,45 @@ static void t_roundtrip(void)
 	CHECK(access(p, F_OK) != 0);                            /* no half file left */
 }
 
+/* [calendar] sections: read, kept apart from the accounts, written back */
+static void t_calendars(void)
+{
+	reset();
+	for (int i = 0; i < ncalsrcs; i++) free(calsrcs[i].pass_enc);
+	memset(calsrcs, 0, sizeof calsrcs);
+	ncalsrcs = 0;
+	write_conf("[account work]\ntype = imap\nserver = imap.example.org\nuser = me\n"
+	           "\n[calendar Home]\nurl = https://dav.example.org/\nuser = jan\n"
+	           "store_password = yes\npassword = enc1$x\n"
+	           "\n[calendar Google]\nurl = https://calendar.google.com/calendar/ical/a/basic.ics\n"
+	           "\n[calendars]\nurl = not a calendar section\n"
+	           "\n[account home]\ntype = local\npath = /tmp/M\n");
+	config_load();
+	CHECK_INT(naccts, 2);
+	CHECK_INT(ncalsrcs, 2);
+	CHECK_STR(calsrcs[0].name, "Home");
+	CHECK_STR(calsrcs[0].url, "https://dav.example.org/");
+	CHECK_STR(calsrcs[0].user, "jan");
+	CHECK_STR(calsrcs[0].pass_enc, "enc1$x");
+	CHECK_INT(calsrcs[0].store, STORE_YES);
+	CHECK_STR(calsrcs[1].name, "Google");
+	CHECK_STR(calsrcs[1].user, "");
+	CHECK_STR(accts[1].path, "/tmp/M");             /* the account after them */
+	config_save();
+	reset();
+	for (int i = 0; i < ncalsrcs; i++) free(calsrcs[i].pass_enc);
+	memset(calsrcs, 0, sizeof calsrcs);
+	ncalsrcs = 0;
+	config_load();
+	CHECK_INT(naccts, 2);
+	CHECK_INT(ncalsrcs, 2);
+	CHECK_STR(calsrcs[0].pass_enc, "enc1$x");
+	CHECK_STR(calsrcs[1].url, "https://calendar.google.com/calendar/ical/a/basic.ics");
+	for (int i = 0; i < ncalsrcs; i++) free(calsrcs[i].pass_enc);
+	memset(calsrcs, 0, sizeof calsrcs);
+	ncalsrcs = 0;
+}
+
 void run_config(void)
 {
 	snprintf(dir, sizeof dir, "%s/mcm-test-XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
@@ -174,6 +213,7 @@ void run_config(void)
 	RUN(t_limits);
 	RUN(t_old_file);
 	RUN(t_roundtrip);
+	RUN(t_calendars);
 	reset();
 	char p[600];
 	config_path(p, sizeof p, "mcm.conf");

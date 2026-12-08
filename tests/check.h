@@ -53,5 +53,6 @@ void run_textconv(void);
 void run_config(void);
 void run_vault(void);
 void run_fuzz(void);
+void run_ical(void);          /* empty with CALENDAR=0 */
 
 #endif

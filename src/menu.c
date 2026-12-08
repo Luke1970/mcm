@@ -23,6 +23,9 @@ typedef struct {
  * capital, or '/') runs the item from any column, so each one is used only
  * once; items in lower case have none. */
 static const mitem M_MCM[] = {
+#if MCM_CALENDAR
+	{"calendar F2", -1, KEY_F(2)},
+#endif
 	{"Config", 0, 'c'}, {"Quit", 0, 'q'},
 };
 static const mitem M_ACC[] = {
@@ -57,6 +60,9 @@ static const struct {
 
 static const char *const NOTES[] = {
 	":e         opens email with default editor",
+#if MCM_CALENDAR
+	"F2         calendar (day, week, month)",
+#endif
 	"^Q         global quit",
 	"^C         abort program",
 	"<- ->      change active window",

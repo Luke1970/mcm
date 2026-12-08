@@ -36,6 +36,10 @@ typedef struct local local_t;
 local_t    *local_new(void);
 void        local_free(local_t *l);
 const char *local_error(local_t *l);
+/* mcm -r: never write. Flags set (seen, answered) last until exit, Sent,
+ * Drafts and Deleted Items are not listed unless they are there, and
+ * append, copy, move, remove and folder changes fail. */
+void        local_set_readonly(local_t *l);
 
 /* Use the folders at root (created as a directory when missing and create
  * is set). */

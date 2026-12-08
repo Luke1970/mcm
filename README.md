@@ -106,6 +106,12 @@ another one, e.g. `make install PREFIX=$HOME/.local`); `make uninstall`
 removes them. Library flags can be overridden, e.g.
 `make CURSES_LIBS="-lncursesw -ltinfo"`.
 
+The calendar (F2, see [Calendar](#calendar)) is a module of its own
+(`src/cal.c`, `caldav.c`, `http.c`, `ical.c`). It is built in unless you
+leave it out with `make CALENDAR=0`; switching between the two needs no
+`make clean` (the choice is kept in the generated `src/buildopt.h`).
+`[calendar]` sections in `mcm.conf` are kept either way.
+
 ### Linux, one static program
 
 `make static` builds `dist/mcm-VERSION-linux-ARCH.tar.gz`: mcm with musl
@@ -409,6 +415,26 @@ such as `cur` are kept), and a saved message gets the next free number. An
 `>From ` quoting): its `Status`/`X-Status` headers give the flags, and messages read in mcm count as seen until it exits.
 Changes by other programs (new mail delivered, messages removed) are picked up
 on F5 and every minute (the `check_mail` setting).
+
+**Read only** (`mcm -r WHERE` or `mcm --read-only WHERE`), for looking at a
+mailbox without touching it, e.g. while repairing it or before a backup:
+
+```
+mcm -r ~/Maildir
+mcm --read-only /var/spool/mail/me
+```
+
+Nothing is written. Reading a message leaves a Maildir file in `new/` with its
+name unchanged, `.mh_sequences` is not rewritten, and flags set in mcm (seen,
+answered) last until it exits, as with mbox. Copy, move, delete, undo, new
+folders and renaming are refused, Sent, Drafts and Deleted Items are only
+listed when they are really there, and **M**, **R**, **F** and **E** do not
+start the editor. mcm.conf is not saved (the account, column widths and
+settings changed in this run are forgotten), no theme file is created, and
+**A** cannot switch to another account. **S** and **P** (save to
+`~/Downloads`, print) and attachments still work. `-r` needs a local WHERE;
+it cannot be combined with an IMAP or POP3 URL, `-n`, `--export` or
+`--import`.
 
 Sending from a local account uses its SMTP settings (**C** → SMTP); without
 a password there, mcm asks for one when sending.
@@ -936,6 +962,79 @@ another folder ends it too.
   with TOP, which takes a while on a large mailbox).
 - New mail and deleted messages update the filtered list.
 
+## Calendar
+
+**F2** shows your calendars. For now it only shows them: events cannot be
+added or changed in mcm.
+
+```
+ Esc=Back  View  Today  Reload  Calendars  ?=Keys        Tue 08 Dec 2026  14:02:11
+┌─ December 2026 ──────────────────────────────────────────────────────────────┐
+│Monday     Tuesday    Wednesday  Thursday   Friday     Saturday   Sunday      │
+│─ 7 ──────── 8 ──────── 9 ──────── 10 ─────── 11 ─────── 12 ─────── 13 ───────│
+│09:30 Stan 14:00 Dent 09:30 Stan Conference Conference Conference             │
+│                                            09:30 Stan                        │
+```
+
+| Key | |
+|---|---|
+| **v** | day → week → month view |
+| **←** **→** | a day back / on |
+| **↑** **↓** | a week back / on; in the day view: the events |
+| **PgUp** **PgDn** | the previous / next day, week or month |
+| **t**, **Home** | today |
+| **Enter** | in the month and week view: that day; in the day view: the event (time, place, calendar, description) |
+| **r** | read the calendars again (also the ones that failed) |
+| **c** | calendars: add, change, remove |
+| **Esc**, **q**, **F2** | back to the mail |
+
+A click on a day selects it, a second click opens it; in the day view a
+click selects an event, a second click shows it.
+
+The first F2 asks for a calendar: a name, its address, and a user and
+password when it needs a login. The address can be:
+
+- a **CalDAV server**, e.g. `https://dav.example.com/` (Radicale), Nextcloud's
+  `https://cloud.example.com/remote.php/dav/`, or one calendar in it. mcm
+  finds every calendar of the user (current-user-principal →
+  calendar-home-set) that holds events; task lists and address books are
+  left out. Only the months around the one shown are read (a REPORT with a
+  time range), and again when you go further.
+- an **.ics address**, `https://...ics` or `webcal://...`, read once per
+  run (**r** reads it again). **Google Calendar**: its CalDAV needs an OAuth
+  login, which mcm does not do; use the calendar's *Secret address in iCal
+  format* (Google Calendar on the web → Settings → the calendar → Integrate
+  calendar). Anyone with that address can read the calendar, so treat it
+  like a password. Outlook.com and iCloud have such addresses too (a
+  published or shared calendar).
+- an **.ics file** on this computer (`~/calendar.ics`, `/path/file.ics`).
+
+Only `https://` is used (`webcal://` is taken as `https://`); a redirect to
+plain `http://` is not followed, and the password is only sent to the server
+it was given for. The server's certificate is checked like a mail server's,
+with the same question when it is not trusted. A password can be stored
+encrypted like the mail passwords (scrypt + AES-256-GCM, under the master
+password). In `mcm.conf`:
+
+```
+[calendar Home]
+url = https://dav.example.com/
+user = jan
+store_password = yes
+password = enc1$...
+```
+
+What mcm understands of iCalendar (RFC 5545): events (`VEVENT`) with
+summary, place, description, start and end (or duration), all-day events,
+repeating events (`RRULE` with `FREQ` daily, weekly, monthly or yearly,
+`INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` such as `2MO` or `-1FR`, `BYMONTHDAY`,
+`BYMONTH`, `BYSETPOS`), left-out (`EXDATE`) and moved (`RECURRENCE-ID`)
+occurrences, and cancelled events (left out). Times are shown in local
+time: a `TZID` is looked up in the system's time zone data
+(`/usr/share/zoneinfo`; Outlook's Windows names such as *W. Europe Standard
+Time* are known too); an unknown zone counts as local time. On Windows,
+times with a `TZID` are taken as local time.
+
 ## Writing mail
 
 **M** (new), **R** (reply) and **F** (forward) open the editor.
@@ -1251,8 +1350,11 @@ is shown; otherwise its HTML is converted. A plain-text version that is empty
 (some newsletters send one, with all the text in the HTML) counts as missing,
 and so do one that is really an HTML page (it starts with `<!DOCTYPE html`
 or `<html`) and one full of CSS (three or more rules like
-`body{margin:0}` or `body { margin: 0; }` left in it), mistakes some newsletters make: then the HTML
-is shown. **T** shows the plain-text version anyway, exactly as sent. The
+`body{margin:0}` or `body { margin: 0; }` left in it), mistakes some newsletters make,
+and one that only points at the HTML: at most 40 words (links not counted)
+with *html*, *browser*, *online*, *webversie*, *click here* / *klik hier* or
+the like in them ("Your e-mail program does not support HTML", "Bekijk deze
+e-mail in uw browser", or only a link). Then the HTML is shown. **T** shows the plain-text version anyway, exactly as sent. The
 HTML is shown as text:
 
 - headings: the first level underlined with `=`, the second with `-`;
@@ -1640,6 +1742,10 @@ How it is done:
 | `src/menu.c` | the menu window (F1, F10) |
 | `src/fldops.c` | Folders > Create, Delete, Rename, Move |
 | `src/xfer.c` | Account > export (to a new Maildir) and import (into a new folder), `--export`, `--import` |
+| `src/cal.c` | the calendar (F2): day, week and month view, setting up calendars (`make CALENDAR=0` leaves out these four) |
+| `src/caldav.c` | CalDAV: finding the calendars (PROPFIND), reading events (REPORT), a small XML reader |
+| `src/http.c` | HTTPS client: Basic login, redirects, chunked answers |
+| `src/ical.c` | iCalendar: events, time zones, repeating events (RRULE, EXDATE, RECURRENCE-ID) |
 | `src/certs.c` | untrusted certificates and the always-accepted ones |
 | `src/account.c` | accounts, stored passwords, the Config menu, SMTP settings |
 | `src/send.c` | writing mail (new, reply, forward), sending it or keeping it as a draft |
@@ -1679,7 +1785,8 @@ How it is done:
 9. ~~Attachments when writing~~
 10. ~~Open drafts again (E), save received attachments (K), reply-all (R)~~
 11. ~~PGP: signatures and encryption, per account~~
-12. Next: quick keys in the list (delete, unread, flag), sorting by name and
+12. ~~Calendar (F2): CalDAV and .ics, day, week and month view~~
+13. Next: quick keys in the list (delete, unread, flag), sorting by name and
     date, IDLE or a cache for slow connections
 
 ## License
