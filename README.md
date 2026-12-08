@@ -86,9 +86,12 @@ Ready-made programs are on the
   `INSTALL.txt` in it says how to install it in `/usr/local`. Also at
   <https://sc00by.nl/software/mcm/>.
 - **Windows**: `mcm.zip`, also at <https://sc00by.nl/software/mcm/mcm.zip>.
-- **macOS**: built by GitHub Actions for every push (the `test` workflow,
-  artifacts `mcm-macos-arm64` for Apple silicon and `mcm-macos-x86_64` for
-  Intel); see [macOS](#macos) for building it yourself.
+- **macOS** 15 or later: `mcm-VERSION-macos-arm64.tar.gz` (Apple silicon)
+  and `mcm-VERSION-macos-x86_64.tar.gz` (Intel) at
+  <https://sc00by.nl/software/mcm/>, one program each; macOS blocks it the
+  first time (not signed by Apple), `xattr -d com.apple.quarantine mcm`
+  allows it. GitHub Actions builds them on every push (artifacts
+  `mcm-macos-arm64` and `mcm-macos-x86_64`); see [macOS](#macos).
 
 ## Build
 
