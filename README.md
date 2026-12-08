@@ -86,6 +86,9 @@ Ready-made programs are on the
   `INSTALL.txt` in it says how to install it in `/usr/local`. Also at
   <https://sc00by.nl/software/mcm/>.
 - **Windows**: `mcm.zip`, also at <https://sc00by.nl/software/mcm/mcm.zip>.
+- **macOS**: built by GitHub Actions for every push (the `test` workflow,
+  artifacts `mcm-macos-arm64` for Apple silicon and `mcm-macos-x86_64` for
+  Intel); see [macOS](#macos) for building it yourself.
 
 ## Build
 
@@ -97,7 +100,7 @@ What mcm needs on every system:
   24-bit color; older versions work with 256 colors;
 - **OpenSSL** 1.1.1 or 3.x, or **LibreSSL** (OpenBSD);
 - **iconv**: part of the C library on Linux, FreeBSD and NetBSD; a package on
-  OpenBSD.
+  OpenBSD; a library of its own on macOS (part of the system).
 
 `make` finds the libraries with `pkg-config` and knows where each BSD keeps
 its packages. `make install` puts `mcm` in `$(PREFIX)/bin` and the themes
@@ -203,6 +206,46 @@ su root -c 'gmake install'
 The FreeBSD and NetBSD instructions follow each system's packages but have
 not been tried yet. If a library is not found, give its flags to gmake as
 shown above.
+
+### macOS
+
+The ncurses of macOS itself is too old (5.7), so ncurses and OpenSSL come
+from [Homebrew](https://brew.sh); the Xcode command line tools give the
+compiler and make (`xcode-select --install`). Apple's make (GNU make 3.81)
+works. In Terminal:
+
+```sh
+brew install ncurses openssl@3 pkgconf
+```
+
+Then, in the mcm directory:
+
+```sh
+make
+sudo make install
+```
+
+`make` finds Homebrew's libraries itself (`brew --prefix`). This `mcm` needs
+Homebrew's ncurses and OpenSSL where they are; `make macos` builds one that
+does not: `dist/mcm-VERSION-macos-ARCH.tar.gz`, with both linked in, for the
+processor of the Mac it is built on (`arm64`: Apple silicon, `x86_64`:
+Intel) and that macOS version or later (`tools/build-macos.sh`, which runs
+`make test` too). It uses the terminal descriptions
+(`/usr/share/terminfo`) and trusted certificates (`/etc/ssl/cert.pem`) of
+macOS itself. GitHub Actions builds both on every push.
+
+A downloaded program is not signed by Apple, so macOS blocks it the first
+time; `xattr -d com.apple.quarantine mcm` allows it.
+
+On macOS attachments and links open with `open` (the program macOS uses for
+the file), unless you are logged in over ssh; then the console programs
+are used, as on a Linux console. On a Mac keyboard the F keys (F1 menu, F2
+calendar) need **fn** unless *Use F1, F2, etc. keys as standard function
+keys* is on (System Settings → Keyboard); for Alt-Space turn on *Use Option
+as Meta key* in Terminal (Settings → Profiles → Keyboard).
+
+Not tested by me on a Mac: only the GitHub Actions build and `make test`
+run there.
 
 ### Windows 10 and 11
 
@@ -1034,6 +1077,24 @@ time: a `TZID` is looked up in the system's time zone data
 (`/usr/share/zoneinfo`; Outlook's Windows names such as *W. Europe Standard
 Time* are known too); an unknown zone counts as local time. On Windows,
 times with a `TZID` are taken as local time.
+
+### Invitations and .ics attachments
+
+A message with an invitation (`text/calendar`, as Google Calendar, Outlook
+and Thunderbird send them) or an `.ics` attachment shows its events in words
+below the text: invitation, cancellation or reply, what, when (in local
+time), how it repeats, where, the organizer, the attendees with their answer
+(accepted, declined, maybe, no answer yet) and the description. Most
+invitations hold the same calendar twice (in the message and as
+`invite.ics`); it is shown once. Of a calendar file with many events the
+first 5 are shown.
+
+**K** (or a click on the `[Attachment: ...]` line) and the attachment offers
+**Calendar** besides Open and Save: the calendar opens in the week of the
+(first) event, with its events in the highlight color among your own
+calendars, so you see at once what else is planned then. Esc goes back to
+the message; the attachment is not added to your calendars (mcm only reads
+them). Answering an invitation is not possible yet.
 
 ## Writing mail
 

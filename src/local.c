@@ -35,6 +35,8 @@
 /* modification time as a struct timespec (Windows: whole seconds) */
 #ifdef _WIN32
 #define ST_MTIM(s) ((struct timespec){(s).st_mtime, 0})
+#elif defined(__APPLE__)
+#define ST_MTIM(s) ((s).st_mtimespec)
 #else
 #define ST_MTIM(s) ((s).st_mtim)
 #endif

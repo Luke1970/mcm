@@ -23,7 +23,11 @@
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 
+#if !defined(_WIN32) && !defined(MSG_NOSIGNAL)
+#define MSG_NOSIGNAL 0                  /* older macOS; SIGPIPE is ignored anyway */
+#endif
 #ifdef _WIN32
+#undef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #define close_socket(fd) closesocket((SOCKET)(fd))
 #define sock_errno() WSAGetLastError()
@@ -291,8 +295,8 @@ static void add_windows_roots(SSL_CTX *ctx)
 #ifndef _WIN32
 /* The trusted certificates where the systems keep them. OpenSSL's default
  * paths are those of the system it was built on; the static Linux build
- * (make static) must also find them on other distributions. Not when
- * SSL_CERT_FILE or SSL_CERT_DIR says where they are. */
+ * (make static) and the macOS download must also find them on other
+ * systems. Not when SSL_CERT_FILE or SSL_CERT_DIR says where they are. */
 static void add_system_roots(SSL_CTX *ctx)
 {
 	if (getenv("SSL_CERT_FILE") || getenv("SSL_CERT_DIR")) return;
@@ -301,7 +305,7 @@ static void add_system_roots(SSL_CTX *ctx)
 		"/etc/pki/tls/certs/ca-bundle.crt",       /* Fedora, RHEL, CentOS, Rocky, Alma */
 		"/etc/ssl/ca-bundle.pem",                 /* openSUSE, SLES */
 		"/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-		"/etc/ssl/cert.pem",                      /* Alpine, Arch, the BSDs */
+		"/etc/ssl/cert.pem",                      /* Alpine, Arch, the BSDs, macOS */
 		"/usr/local/share/certs/ca-root-nss.crt", /* FreeBSD */
 	};
 	for (size_t i = 0; i < sizeof files / sizeof *files; i++)

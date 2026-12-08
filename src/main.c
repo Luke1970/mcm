@@ -401,10 +401,15 @@ static void programs(void)
 	const char *desk = "the program Windows uses";
 	printf("Environment: Windows\n");
 #else
-	const char *desk = "the desktop's program (xdg-open)";
 	const char *t = getenv("TERM");
+#ifdef __APPLE__
+	const char *desk = "the program macOS uses (open)";
+	printf("Environment: %s (TERM=%s)\n", g ? "macOS desktop" : "ssh session", t && *t ? t : "unset");
+#else
+	const char *desk = "the desktop's program (xdg-open)";
 	printf("Environment: %s (TERM=%s)\n", g ? "graphical desktop (X or Wayland)" :
 	       "console, no X or Wayland", t && *t ? t : "unset");
+#endif
 #endif
 	const char *ed = getenv("VISUAL");
 	if (!ed || !*ed) ed = getenv("EDITOR");
@@ -583,6 +588,11 @@ int main(int argc, char **argv)
 		OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, NULL);
 		OPENSSL_init_ssl(OPENSSL_INIT_NO_LOAD_CONFIG, NULL);
 	}
+#endif
+#if defined(MCM_STATIC) && defined(__APPLE__)
+	/* the macOS download has Homebrew's ncurses built in, whose terminal
+	 * descriptions are in Homebrew: also look where macOS keeps them */
+	if (!getenv("TERMINFO") && !getenv("TERMINFO_DIRS")) setenv("TERMINFO_DIRS", ":/usr/share/terminfo", 1);
 #endif
 #ifdef SIGPIPE
 	signal(SIGPIPE, SIG_IGN);

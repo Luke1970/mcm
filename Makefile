@@ -1,6 +1,7 @@
 # Mail Commander (mcm) - console mail client
 #
-# GNU make is needed: "make" on Linux, "gmake" on FreeBSD, OpenBSD and NetBSD.
+# GNU make is needed: "make" on Linux and macOS, "gmake" on FreeBSD, OpenBSD
+# and NetBSD.
 # See README.md, "Build", for the packages per system.
 #
 #   make                  build mcm
@@ -19,6 +20,8 @@
 #   make static           Linux: one static program for every distribution,
 #                         dist/mcm-VERSION-linux-ARCH.tar.gz (built in an
 #                         Alpine container with podman or docker)
+#   make macos            macOS: dist/mcm-VERSION-macos-ARCH.tar.gz, ncurses and
+#                         OpenSSL from Homebrew linked in (run on a Mac)
 #   make dos-bench        MS-DOS: the TLS benchmark (Open Watcom, BearSSL)
 #
 # Libraries are found with pkg-config (ncursesw, openssl); without it the
@@ -32,6 +35,13 @@ CFLAGS  ?= -O2 -g
 
 OS := $(shell uname -s)
 
+ifeq ($(OS),Darwin)
+# macOS: ncurses and OpenSSL from Homebrew (brew install ncurses openssl@3
+# pkgconf); they are "keg-only", so pkg-config is told where they are. The
+# ncurses of macOS itself is too old (5.7). Apple's make (3.81) works.
+BREW       ?= $(shell brew --prefix 2>/dev/null || echo /opt/homebrew)
+PKG_CONFIG ?= PKG_CONFIG_PATH="$(BREW)/opt/ncurses/lib/pkgconfig:$(BREW)/opt/openssl@3/lib/pkgconfig:$$PKG_CONFIG_PATH" pkg-config
+endif
 PKG_CONFIG ?= pkg-config
 pc_cflags = $(shell $(PKG_CONFIG) --cflags $(1) 2>/dev/null)
 pc_libs   = $(shell $(PKG_CONFIG) --libs $(1) 2>/dev/null || echo $(2))
@@ -57,6 +67,12 @@ ifeq ($(OS),NetBSD)
 # ncursesw and pkg-config from pkgsrc (/usr/pkg); OpenSSL in the base system.
 OS_CFLAGS     := -I/usr/pkg/include
 OS_LDFLAGS    := -L/usr/pkg/lib -Wl,-R/usr/pkg/lib
+endif
+ifeq ($(OS),Darwin)
+# iconv is a library of its own; _DARWIN_C_SOURCE keeps the BSD functions
+# (strcasestr, memmem, timegm) that _XOPEN_SOURCE would hide.
+ICONV_LIBS    := -liconv
+OS_CFLAGS     := -D_DARWIN_C_SOURCE
 endif
 ifeq ($(OS),FreeBSD)
 # ncurses from packages (/usr/local), OpenSSL in the base system.
@@ -163,6 +179,11 @@ ALPINE    ?= docker.io/library/alpine:3.22
 CONTAINER_OPTS ?= $(if $(filter podman,$(CONTAINER)),--cgroup-manager=cgroupfs,)
 CONTAINER_RUN  ?= $(if $(filter podman,$(CONTAINER)),--cgroups=disabled,)
 
+# macOS: the download for this Mac's processor, ncurses and OpenSSL from
+# Homebrew linked in (tools/build-macos.sh; dist/mcm-VERSION-macos-ARCH.tar.gz).
+macos:
+	sh tools/build-macos.sh
+
 static:
 	mkdir -p dist
 	$(CONTAINER) $(CONTAINER_OPTS) run $(CONTAINER_RUN) --rm --network=host -v "$(CURDIR)":/src:ro,Z \
@@ -265,4 +286,4 @@ dos/BENCH32.EXE: dos/bench.c dos/vectors.h dos/obj32/bearssl.lib
 	cd dos && $(WENV) wcl386 -q -bt=dos -l=dos32a -3r -fpc -ox -za99 $(BR_DEFS) \
 	  -i=$(abspath $(BEARSSL))/inc -fe=BENCH32.EXE bench.c obj32/bearssl.lib
 
-.PHONY: all test static install uninstall clean win win-check dos-bench dos-check
+.PHONY: all test static macos install uninstall clean win win-check dos-bench dos-check

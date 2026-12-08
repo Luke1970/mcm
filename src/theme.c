@@ -27,6 +27,12 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#ifdef __APPLE__
+#include <limits.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <mach-o/dyld.h>               /* _NSGetExecutablePath */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,17 +48,27 @@
 #define DATADIR "/usr/local/share/mcm"
 #endif
 
-/* The themes directory next to the program (Linux), for mcm unpacked from
- * the release tarball and run from there; "" when unknown. */
+/* The themes directory next to the program (Linux, macOS), for mcm
+ * unpacked from the release archive and run from there; "" when unknown. */
 static const char *exe_themes(void)
 {
 	static char dir[768];          /* room left for "/NAME.theme" in a path */
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 	static int done;
 	if (!done) {
 		done = 1;
 		char exe[700];
+#ifdef __APPLE__
+		char raw[PATH_MAX], full[PATH_MAX];
+		uint32_t sz = sizeof raw;
+		ssize_t n = -1;
+		if (_NSGetExecutablePath(raw, &sz) == 0 && realpath(raw, full) && strlen(full) < sizeof exe) {
+			snprintf(exe, sizeof exe, "%s", full);
+			n = (ssize_t)strlen(exe);
+		}
+#else
 		ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+#endif
 		if (n > 0) {
 			exe[n] = '\0';
 			char *s = strrchr(exe, '/');
