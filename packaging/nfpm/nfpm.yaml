@@ -1,0 +1,44 @@
+# nfpm (https://nfpm.goreleaser.com): .deb, .rpm and .apk of the static Linux program.
+# Unpack dist/mcm-VERSION-linux-x86_64.tar.gz next to this file, then per format:
+#   podman run --rm -v "$PWD":/w:Z -w /w docker.io/goreleaser/nfpm package -f nfpm.yaml -p deb -t out/   (also -p rpm, -p apk)
+name: mcm
+arch: amd64
+platform: linux
+version: 0.996
+version_schema: none
+release: 1
+section: mail
+priority: optional
+maintainer: Luke1970 <95169692+Luke1970@users.noreply.github.com>
+description: |
+  Mail Commander: console mail client with calendar, PGP and themes.
+  Reads mail over IMAPS and POP3S and from local Maildir, mbox and MH
+  folders; shows plain text, HTML and Markdown mail; PGP through gpg;
+  color themes; a CalDAV / iCalendar calendar that also shows invitations.
+  One static program: no libraries needed.
+vendor: Luke1970
+homepage: https://github.com/Luke1970/mcm
+license: GPL-3.0-or-later
+suggests:
+  - gnupg
+  - xdg-utils
+  - w3m
+contents:
+  - src: mcm-0.996-linux-x86_64/mcm
+    dst: /usr/lib/mcm/mcm
+    file_info: {mode: 0755}
+  - src: mcm-0.996-linux-x86_64/themes/
+    dst: /usr/share/mcm/themes/
+    file_info: {mode: 0644}
+  - src: /usr/share/mcm/themes
+    dst: /usr/lib/mcm/themes
+    type: symlink
+  - src: /usr/lib/mcm/mcm
+    dst: /usr/bin/mcm
+    type: symlink
+  - src: mcm-0.996-linux-x86_64/README.md
+    dst: /usr/share/doc/mcm/README.md
+    file_info: {mode: 0644}
+  - src: mcm-0.996-linux-x86_64/LICENSE
+    dst: /usr/share/licenses/mcm/LICENSE
+    file_info: {mode: 0644}
