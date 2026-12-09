@@ -1,0 +1,20 @@
+pkgbase = mail-commander-bin
+	pkgdesc = Mail Commander (mcm): console mail client (IMAPS, POP3S, Maildir, mbox, MH) with calendar, PGP and themes
+	pkgver = 0.996
+	pkgrel = 1
+	url = https://github.com/Luke1970/mcm
+	arch = x86_64
+	license = GPL-3.0-or-later
+	optdepends = gnupg: reading and sending PGP mail
+	optdepends = xdg-utils: opening links and attachments on the desktop
+	optdepends = w3m: web links and HTML mail in the console
+	optdepends = cups: printing (:hardcopy)
+	provides = mail-commander
+	conflicts = mail-commander
+	conflicts = mcm
+	options = !strip
+	options = !debug
+	source_x86_64 = mail-commander-bin-0.996-x86_64.tar.gz::https://github.com/Luke1970/mcm/releases/download/v0.996/mcm-0.996-linux-x86_64.tar.gz
+	sha256sums_x86_64 = 024011e177171590d7d456f0c406a30a9e7917a8e760851b61bc0282dd00d6f8
+
+pkgname = mail-commander-bin
