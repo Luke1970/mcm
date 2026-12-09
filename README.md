@@ -56,6 +56,76 @@ All messages in these screenshots are made-up examples.
 [![Three windows on a wide terminal](screenshots/wide-three-windows.png)](screenshots/wide-three-windows.png)<br>
 On a wide terminal mcm shows folders, messages and the message side by side.
 
+## Installing
+
+Ready-made programs are on <https://sc00by.nl/software/mcm/> and on the
+[releases page](https://github.com/Luke1970/mcm/releases). Each archive has
+an `INSTALL.txt`; these commands download and install mcm in `/usr/local`.
+
+**Linux** (x86-64, any distribution; one static program, no libraries
+needed):
+
+```sh
+curl -LO https://sc00by.nl/software/mcm/mcm-0.996-linux-x86_64.tar.gz
+tar xzf mcm-0.996-linux-x86_64.tar.gz
+cd mcm-0.996-linux-x86_64
+sudo install -m 755 mcm /usr/local/bin/mcm
+sudo mkdir -p /usr/local/share/mcm/themes
+sudo cp themes/*.theme /usr/local/share/mcm/themes/
+```
+
+**macOS** 15 or later, Apple silicon (for Intel: `x86_64` instead of
+`arm64`):
+
+```sh
+curl -LO https://sc00by.nl/software/mcm/mcm-0.996-macos-arm64.tar.gz
+tar xzf mcm-0.996-macos-arm64.tar.gz
+cd mcm-0.996-macos-arm64
+sudo mkdir -p /usr/local/bin /usr/local/share/mcm/themes
+sudo install -m 755 mcm /usr/local/bin/mcm
+sudo cp themes/*.theme /usr/local/share/mcm/themes/
+```
+
+A program downloaded with a web browser is blocked the first time (not
+signed by Apple); `xattr -d com.apple.quarantine mcm` allows it. With
+`curl` this is not needed.
+
+**Windows** 10 and 11, in PowerShell (see also [Windows](#windows)):
+
+```powershell
+Invoke-WebRequest https://sc00by.nl/software/mcm/mcm.zip -OutFile mcm.zip
+Expand-Archive mcm.zip -DestinationPath $env:LOCALAPPDATA
+& $env:LOCALAPPDATA\mcm\mcm.exe
+```
+
+**Checking a download** (optional): each tarball has a `.sha256` file next
+to it.
+
+```sh
+curl -LO https://sc00by.nl/software/mcm/mcm-0.996-linux-x86_64.tar.gz.sha256
+sha256sum -c mcm-0.996-linux-x86_64.tar.gz.sha256    # macOS: shasum -a 256 -c
+```
+
+**From the source**, the static Linux program (only git, make and podman or
+docker needed; see [Linux, one static program](#linux-one-static-program)):
+
+```sh
+git clone https://github.com/Luke1970/mcm.git
+cd mcm
+make static        # gives dist/mcm-0.996-linux-x86_64.tar.gz, install as above
+```
+
+or a normal build with the system's libraries (see [Build](#build) for the
+packages each system needs):
+
+```sh
+git clone https://github.com/Luke1970/mcm.git
+cd mcm
+make && sudo make install
+```
+
+Then start it with `mcm`.
+
 ## Getting the source
 
 The source is on GitHub: <https://github.com/Luke1970/mcm>. With git:
@@ -74,26 +144,8 @@ curl -LO https://github.com/Luke1970/mcm/archive/refs/heads/main.zip
 unzip main.zip && cd mcm-main
 ```
 
-Ready-made programs are on the
-[releases page](https://github.com/Luke1970/mcm/releases):
-
-- **Linux**: `mcm-VERSION-linux-x86_64.tar.gz`, one static program that runs
-  on every distribution (nothing to install, no libraries needed):
-
-  ```sh
-  tar xzf mcm-0.996-linux-x86_64.tar.gz
-  cd mcm-0.996-linux-x86_64 && ./mcm
-  ```
-
-  `INSTALL.txt` in it says how to install it in `/usr/local`. Also at
-  <https://sc00by.nl/software/mcm/>.
-- **Windows**: `mcm.zip`, also at <https://sc00by.nl/software/mcm/mcm.zip>.
-- **macOS** 15 or later: `mcm-VERSION-macos-arm64.tar.gz` (Apple silicon)
-  and `mcm-VERSION-macos-x86_64.tar.gz` (Intel) at
-  <https://sc00by.nl/software/mcm/>, one program each; macOS blocks it the
-  first time (not signed by Apple), `xattr -d com.apple.quarantine mcm`
-  allows it. GitHub Actions builds them on every push (artifacts
-  `mcm-macos-arm64` and `mcm-macos-x86_64`); see [macOS](#macos).
+Ready-made programs and the commands to install them: see
+[Installing](#installing).
 
 ## Build
 
