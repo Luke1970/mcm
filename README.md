@@ -59,36 +59,71 @@ On a wide terminal mcm shows folders, messages and the message side by side.
 ## Installing
 
 Ready-made programs are on <https://sc00by.nl/software/mcm/> and on the
-[releases page](https://github.com/Luke1970/mcm/releases). Each archive has
-an `INSTALL.txt`; these commands download and install mcm in `/usr/local`.
+[releases page](https://github.com/Luke1970/mcm/releases). Each archive is
+one folder with the program, its themes, `README.md`, `LICENSE` and
+`INSTALL.txt`. These commands unpack it in `/opt` and put a link to `mcm`
+in `/usr/local/bin`; mcm finds the themes next to the program.
+
+**Packages** (Linux, x86-64), with the same static program, so they work
+on every version of a distribution; all files are in
+<https://sc00by.nl/software/mcm/bin/> (see also
+[packaging/README.txt](packaging/README.txt)):
+
+```sh
+# Debian / Ubuntu
+curl -LO https://sc00by.nl/software/mcm/bin/mcm_0.996-1_amd64.deb && sudo apt install ./mcm_0.996-1_amd64.deb
+# Fedora, CentOS / RHEL / Rocky / Alma
+sudo dnf install https://sc00by.nl/software/mcm/bin/mcm-0.996-1.x86_64.rpm
+# openSUSE
+sudo zypper install --allow-unsigned-rpm https://sc00by.nl/software/mcm/bin/mcm-0.996-1.x86_64.rpm
+# Arch / Manjaro
+curl -LO https://sc00by.nl/software/mcm/bin/mail-commander-bin-0.996-1-x86_64.pkg.tar.zst && sudo pacman -U mail-commander-bin-0.996-1-x86_64.pkg.tar.zst
+# Alpine
+wget https://sc00by.nl/software/mcm/bin/mcm_0.996-r1_x86_64.apk && sudo apk add --allow-untrusted mcm_0.996-r1_x86_64.apk
+```
+
+Without a package:
 
 **Linux** (x86-64, any distribution; one static program, no libraries
 needed):
 
 ```sh
-curl -LO https://sc00by.nl/software/mcm/mcm-0.996-linux-x86_64.tar.gz
-tar xzf mcm-0.996-linux-x86_64.tar.gz
-cd mcm-0.996-linux-x86_64
-sudo install -m 755 mcm /usr/local/bin/mcm
-sudo mkdir -p /usr/local/share/mcm/themes
-sudo cp themes/*.theme /usr/local/share/mcm/themes/
+curl -L https://sc00by.nl/software/mcm/mcm-0.996-linux-x86_64.tar.gz \
+  | sudo tar xz -C /opt
+sudo ln -sf /opt/mcm-0.996-linux-x86_64/mcm /usr/local/bin/mcm
 ```
 
 **macOS** 15 or later, Apple silicon (for Intel: `x86_64` instead of
 `arm64`):
 
 ```sh
-curl -LO https://sc00by.nl/software/mcm/mcm-0.996-macos-arm64.tar.gz
-tar xzf mcm-0.996-macos-arm64.tar.gz
-cd mcm-0.996-macos-arm64
-sudo mkdir -p /usr/local/bin /usr/local/share/mcm/themes
-sudo install -m 755 mcm /usr/local/bin/mcm
-sudo cp themes/*.theme /usr/local/share/mcm/themes/
+sudo mkdir -p /opt /usr/local/bin
+curl -L https://sc00by.nl/software/mcm/mcm-0.996-macos-arm64.tar.gz \
+  | sudo tar xz -C /opt
+sudo ln -sf /opt/mcm-0.996-macos-arm64/mcm /usr/local/bin/mcm
 ```
 
 A program downloaded with a web browser is blocked the first time (not
 signed by Apple); `xattr -d com.apple.quarantine mcm` allows it. With
 `curl` this is not needed.
+
+**Without root**, for your own user only: the same with `~/.local/opt` and
+`~/.local/bin` (both in `PATH` on most Linux distributions), without
+`sudo`:
+
+```sh
+mkdir -p ~/.local/opt ~/.local/bin
+curl -L https://sc00by.nl/software/mcm/mcm-0.996-linux-x86_64.tar.gz \
+  | tar xz -C ~/.local/opt
+ln -sf ~/.local/opt/mcm-0.996-linux-x86_64/mcm ~/.local/bin/mcm
+```
+
+**Updating**: install the new version the same way; the link then points
+to it, and the old folder can be removed. **Uninstalling**:
+
+```sh
+sudo rm -rf /opt/mcm-0.996-linux-x86_64 /usr/local/bin/mcm
+```
 
 **Windows** 10 and 11, in PowerShell (see also [Windows](#windows)):
 
@@ -112,7 +147,9 @@ docker needed; see [Linux, one static program](#linux-one-static-program)):
 ```sh
 git clone https://github.com/Luke1970/mcm.git
 cd mcm
-make static        # gives dist/mcm-0.996-linux-x86_64.tar.gz, install as above
+make static        # gives dist/mcm-0.996-linux-x86_64.tar.gz
+sudo tar xzf dist/mcm-0.996-linux-x86_64.tar.gz -C /opt
+sudo ln -sf /opt/mcm-0.996-linux-x86_64/mcm /usr/local/bin/mcm
 ```
 
 or a normal build with the system's libraries (see [Build](#build) for the
