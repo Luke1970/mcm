@@ -1,5 +1,7 @@
 # Mail Commander (mcm)
 
+![mcm in a terminal: reading mail, an invitation shown in the calendar, filtering the list, a mailing-list folder and switching to the amber theme](screenshots/demo.gif)
+
 Mail Commander is a console based email client that supports multiple 
 email accounts, and can remember passwords if you choose so, encrypted
 with a master password (scrypt + AES-256-GCM).
